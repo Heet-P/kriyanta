@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Kriyanta" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0B1830</item>
+        <item name="android:navigationBarColor">#0B1830</item>
+        <item name="android:windowBackground">#0B1830</item>
+    </style>
+</resources>
