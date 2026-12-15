@@ -1,7 +1,7 @@
 // Builds pitch/Kriyanta-pitch.pptx.
 // Run from this folder: node build-deck.js
 // Screenshots: put PNG/JPG files in docs/screens/ named home, teach, analysis,
-// workflow, run-approval, clarification (e.g. docs/screens/home.png) and rebuild.
+// workflow, run-approval, clarification, voice-teach-desktop (e.g. docs/screens/home.png) and rebuild.
 // Missing files become labelled "SCREENSHOT: <name>" placeholders.
 
 const path = require("path");
@@ -291,9 +291,9 @@ async function build() {
   {
     pres.addSection({ title: "Solution" });
     const s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Solution" });
-    header(s, "THE IDEA", "Automation by demonstration: show it once");
+    header(s, "THE IDEA", "Automation by demonstration: show it once, or just say it");
     const steps = [
-      ["LuHand", "Teach", "Do the task once. Talk while you do it."],
+      ["LuHand", "Teach", "Do the task once, or just say it out loud."],
       ["LuBrain", "Understand", "AI works out what each value meant."],
       ["LuVariable", "Generalize", "“Rahul” becomes {{customer}}."],
       ["LuWorkflow", "Compile", "A typed workflow from 14 safe actions."],
@@ -396,6 +396,29 @@ async function build() {
     }
   }
 
+  // 8b ─ Demo part 3: teach by voice
+  {
+    const s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demo" });
+    header(s, "DEMO · PART 3", "Or skip the demonstration: just say it");
+    await screenshot(s, "voice-teach-desktop", M, 1.72, 8.3, 4.67);
+    const bx = M + 8.6, bw = W - M - bx;
+    card(s, bx, 1.72, bw, 1.95, COL.ink, "spoken sentence");
+    await iconCircle(s, "LuMic", bx + 0.25, 1.92, 0.5, COL.marigold, HEX.ink, "mic");
+    T(s, "“Jab bhi order aaye, price catalogue se lo, sheet mein daalo, bill banao aur WhatsApp pe confirm karo.”",
+      { x: bx + 0.25, y: 2.5, w: bw - 0.5, h: 1.1, fontSize: 14, italic: true, color: COL.white, fontFace: HEAD, valign: "top" });
+    const pts = [
+      ["Each phrase becomes a step", "“price catalogue se lo” → catalogue lookup + total. Tap a phrase to see what it built."],
+      ["Only what you said", "Leave out “bill banao” and there is no invoice step."],
+      ["Same checks, same engine", "Validated like a demonstration; sending still needs your approval."],
+    ];
+    for (let i = 0; i < pts.length; i++) {
+      const y = 3.85 + i * 0.86;
+      T(s, pts[i][0], { x: bx, y, w: bw, h: 0.32, fontSize: 14, bold: true, color: COL.saffron });
+      T(s, pts[i][1], { x: bx, y: y + 0.3, w: bw, h: 0.52, fontSize: 12, color: COL.text, valign: "top" });
+    }
+    footnote(s, "Works offline too: an on-device compiler matches Hinglish/English phrases when Gemini is not available.");
+  }
+
   // 9 ─ What the phone does
   {
     pres.addSection({ title: "Mobile" });
@@ -404,7 +427,7 @@ async function build() {
     const tiles = [
       ["LuShare2", "Share sheet", "Share a WhatsApp order straight in", true],
       ["LuCamera", "Camera + on-device OCR", "Receipt text read on the phone", true],
-      ["LuMic", "Voice teaching", "Explain in Hindi, English or Hinglish", true],
+      ["LuMic", "Voice teaching", "Teach a whole workflow by speaking Hinglish", true],
       ["LuWifiOff", "Offline compiler", "Learns a workflow with no network", true],
       ["LuBell", "Notification triggers", "A new order starts the run", false],
       ["LuEyeOff", "On-device redaction", "Private data masked before upload", false],
@@ -603,7 +626,7 @@ async function build() {
     pres.addSection({ title: "Close" });
     const s = pres.addSlide({ masterName: "DARK", sectionTitle: "Close" });
     T(s, "Kriyanta", { x: 0.8, y: 0.75, w: 6, h: 0.9, fontSize: 44, bold: true, color: COL.white, fontFace: HEAD, valign: "middle" });
-    T(s, "Show your phone a task once. Kriyanta learns what you meant, turns it into a checked workflow, and does it for every new order, asking before anything goes out.",
+    T(s, "Show your phone a task once, or just say it. Kriyanta learns what you meant, turns it into a checked workflow, and runs it on every new input, asking before anything goes out.",
       { x: 0.8, y: 1.85, w: 11.7, h: 1.4, fontSize: 24, color: COL.white, fontFace: HEAD });
     T(s, "Do it once. Never do it manually again.", { x: 0.8, y: 3.35, w: 11.7, h: 0.55, fontSize: 20, italic: true, color: COL.marigold, fontFace: HEAD });
     T(s, "TEAM NAAN STOP", { x: 0.8, y: 4.35, w: 5, h: 0.3, fontSize: 12, bold: true, color: COL.marigold, charSpacing: 2 });
@@ -615,6 +638,12 @@ async function build() {
       T(s, TEAM[i].name, { x: x + 0.25, y: 5.6, w: tw - 0.5, h: 0.32, fontSize: 16, bold: true, color: COL.white });
       if (TEAM[i].role) T(s, TEAM[i].role, { x: x + 0.25, y: 5.92, w: tw - 0.5, h: 0.3, fontSize: 14, color: COL.tealTint });
     }
+    T(s, [
+      { text: "Try it: ", options: { color: COL.tealTint } },
+      { text: "kriyanta.vercel.app", options: { color: COL.white, bold: true, hyperlink: { url: "https://kriyanta.vercel.app" } } },
+      { text: "     Code: ", options: { color: COL.tealTint } },
+      { text: "github.com/Heet-P/kriyanta", options: { color: COL.white, bold: true, hyperlink: { url: "https://github.com/Heet-P/kriyanta" } } },
+    ], { x: 0.8, y: 6.5, w: 11.7, h: 0.4, fontSize: 16 });
   }
 
   // 16 ─ Sources

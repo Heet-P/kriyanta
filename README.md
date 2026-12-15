@@ -8,7 +8,7 @@ Team **Naan Stop** (Heet Parikh, Dhrumil Amin, Urja Gajera) · iQOO Hackathon ·
 
 | | |
 |---|---|
-| Live prototype | _LIVE_LINK_ |
+| Live prototype | https://kriyanta.vercel.app |
 | Demo video | _VIDEO_LINK_ |
 | Pitch deck | [pitch/Kriyanta-pitch.pdf](pitch/Kriyanta-pitch.pdf) |
 
