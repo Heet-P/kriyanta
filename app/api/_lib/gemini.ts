@@ -1,6 +1,6 @@
 import { type GenerateContentConfig, GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type {
-  AIResponse, AIStatus, AITask, ClassifyInput, CompileInput, CompileNarrationInput, ExtractInput,
+  AIResponse, AIStatus, AITask, ClassifyInput, CompileInput, CompileNarrationInput, CompileScreenInput, ExtractInput,
 } from '../../src/ai/protocol.ts';
 
 /**
@@ -22,7 +22,7 @@ export interface HandlerResult {
   body: AIResponse<unknown> | AIStatus;
 }
 
-const TASKS: AITask[] = ['compile', 'compile_narration', 'extract', 'classify', 'ocr_struct'];
+const TASKS: AITask[] = ['compile', 'compile_narration', 'compile_screen', 'extract', 'classify', 'ocr_struct'];
 const FALLBACK_MODEL = 'gemini-2.5-flash';
 
 /**
@@ -93,7 +93,7 @@ function safeParse(text: string): unknown {
  * 2.5 takes a token budget.
  */
 function tuning(model: string, task: AITask): GenerateContentConfig {
-  const light = task !== 'compile' && task !== 'compile_narration';
+  const light = task !== 'compile' && task !== 'compile_narration' && task !== 'compile_screen';
   const major = Number(/gemini-(\d+)/.exec(model)?.[1] ?? 0);
   if (major >= 3) return { thinkingConfig: { thinkingLevel: light ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW } };
   if (/2\.5-flash/.test(model)) return { temperature: 0, thinkingConfig: { thinkingBudget: light ? 0 : 512 } };
@@ -150,6 +150,7 @@ function buildRequest(task: AITask, input: unknown): Built {
   switch (task) {
     case 'compile': return compileRequest(input as CompileInput);
     case 'compile_narration': return narrationRequest(input as CompileNarrationInput);
+    case 'compile_screen': return screenRequest(input as CompileScreenInput);
     case 'extract': return extractRequest(input as ExtractInput, false);
     case 'ocr_struct': return extractRequest(input as ExtractInput, true);
     case 'classify': return classifyRequest(input as ClassifyInput);
@@ -279,6 +280,53 @@ function narrationRequest(input: CompileNarrationInput): Built {
     );
   }
   return { system: NARRATION_SYSTEM, prompt: parts.join('\n\n'), schema: compileSchema(input.actions.map((a) => a.id)), timeout: 24_000 };
+}
+
+const SCREEN_SYSTEM = `${COMPILE_SYSTEM}
+
+TEACH BY DOING IT IN REAL APPS: this time the demonstration is a screen recording of the owner doing the task once in the real apps on their Android phone (WhatsApp, Google Sheets, a notes or billing app, Kriyanta itself). You do NOT get structured events, only the on-device OCR text of the recorded frames in time order. Each frame has t (seconds since the start), app (a package name like com.whatsapp, or a guess from the screen), NEW (lines that were not on the previous frame) and, when the app changes, FULL (the whole screen). Reconstruct what they did, then compile it with the rules above.
+- OCR is noisy: misread characters (0/O, 1/l/I, ₹ read as "?", "Z" or "%"), split or merged lines, UI chrome (keyboard keys, "Type a message", times like "10:41 am", ticks, menu labels, column letters A B C, row numbers). Ignore the chrome; never copy it into a template.
+- The TRIGGER is the incoming customer message that started the task: usually a WhatsApp bubble from someone else, under a chat header with the contact's name. Its values are kind "input", extracted from {{trigger.message}} with ai.extract. The contact's name in the chat header is the customer.
+- Follow the VALUES across frames: a value that is in the trigger and later appears typed into another screen (a sheet row, an invoice, a reply) was carried over. A value that appears later but is not in the message is a lookup (a catalogue price: check SHOP FACTS), a calculation (qty x price, a sum), a running id (INV-0002), or a constant (the shop's name, a fixed note).
+- Typed cells in a spreadsheet grid -> sheet.append_row on the matching sheet from SHOP FACTS, with its exact column names (map what they typed to the closest columns). If they scrolled or searched the sheet before adding, add sheet.find_duplicate.
+- A reply typed back in WhatsApp (the newest outgoing bubble or the text box) -> message.prepare with a template in which every known value is a {{reference}}, then message.send with requires_approval. An invoice or bill screen -> invoice.generate.
+- Ignore Kriyanta's own recording screens and notifications ("Kriyanta is watching this session").
+- If a value is unreadable or ambiguous, still build the step and ask a clarification.
+- reasoning: say what you saw them do, screen by screen, in plain words (e.g. "0:04 · WhatsApp: Rahul wrote '2 white shirt chahiye'"). Mention it when OCR was unclear.`;
+
+/** Frames as readable text (cheaper and clearer for the model than JSON): FULL only when the app changes. */
+export function formatFrames(frames: CompileScreenInput['frames']): string {
+  const list = (Array.isArray(frames) ? frames : []).slice(0, 60);
+  let lastApp = '';
+  return list.map((f, i) => {
+    const app = String(f.app ?? 'unknown');
+    const secs = Math.max(0, Math.round(Number(f.t ?? 0) / 100) / 10);
+    const lines = [`--- frame ${i + 1} · t=${secs}s · app=${app}`];
+    const full = String(f.text ?? '').slice(0, 2000);
+    const fresh = String(f.newText ?? '').slice(0, 2000);
+    if (app !== lastApp && full) lines.push(`FULL:\n${full}`);
+    else lines.push(`NEW:\n${fresh || '(nothing new)'}`);
+    lastApp = app;
+    return lines.join('\n');
+  }).join('\n');
+}
+
+function screenRequest(input: CompileScreenInput): Built {
+  const parts = [
+    `ACTION REGISTRY (JSON):\n${JSON.stringify(input.actions)}`,
+    `SHOP FACTS (JSON):\n${JSON.stringify(input.context)}`,
+  ];
+  if (input.scenario) parts.push(`TASK FAMILY: ${input.scenario}`);
+  parts.push(`SCREEN RECORDING (OCR of ${Array.isArray(input.frames) ? input.frames.length : 0} frames):\n<<<DATA\n${formatFrames(input.frames)}\nDATA>>>`);
+  if (input.narration?.trim()) parts.push(`WHAT THE OWNER SAID WHILE RECORDING:\n<<<DATA\n${input.narration}\nDATA>>>`);
+  if (input.repair) {
+    parts.push(
+      `YOUR PREVIOUS OUTPUT (rejected by the validator):\n${JSON.stringify(input.repair.previous)}`,
+      `VALIDATOR ISSUES TO FIX:\n- ${input.repair.issues.join('\n- ')}`,
+      'Return the complete corrected output.',
+    );
+  }
+  return { system: SCREEN_SYSTEM, prompt: parts.join('\n\n'), schema: compileSchema((input.actions ?? []).map((a) => a.id)), timeout: 24_000 };
 }
 
 function compileSchema(actionIds: string[]): Record<string, unknown> {

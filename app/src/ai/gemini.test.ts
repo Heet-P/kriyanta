@@ -1,6 +1,6 @@
 import { loadEnv } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { chooseFlash, handleAIRequest } from '../../api/_lib/gemini.ts';
+import { chooseFlash, formatFrames, handleAIRequest } from '../../api/_lib/gemini.ts';
 import { SAMPLE_INPUTS, SAMPLE_TRACES, resetWorld, useWorld } from '../store';
 import { startRun } from '../engine/execute';
 import { validateWorkflow } from '../engine/validate';
@@ -23,6 +23,17 @@ describe('/api/ai handler (no key)', () => {
     expect(chooseFlash(['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-3.0-flash-preview-tts']))
       .toBe('gemini-2.5-flash');
     expect(chooseFlash(['gemini-pro', 'gemini-flash-latest'])).toBe('gemini-flash-latest');
+  });
+
+  it('formats screen-recording frames: full text when the app changes, new lines otherwise', () => {
+    const out = formatFrames([
+      { t: 0, app: 'com.whatsapp', text: 'Rahul\n2 white shirt chahiye', newText: 'Rahul\n2 white shirt chahiye' },
+      { t: 2400, app: 'com.whatsapp', text: 'Rahul\n2 white shirt chahiye\nok', newText: 'ok' },
+      { t: 5000, app: 'com.google.android.apps.docs.editors.sheets', text: 'Orders\nRahul 2', newText: 'Rahul 2' },
+    ]);
+    expect(out).toContain('--- frame 1 · t=0s · app=com.whatsapp\nFULL:\nRahul\n2 white shirt chahiye');
+    expect(out).toContain('--- frame 2 · t=2.4s · app=com.whatsapp\nNEW:\nok');
+    expect(out).toContain('app=com.google.android.apps.docs.editors.sheets\nFULL:\nOrders\nRahul 2');
   });
 });
 
