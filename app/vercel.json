@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "functions": {
+    "api/ai.ts": { "maxDuration": 30 }
+  },
+  "rewrites": [
+    { "source": "/((?!api/|assets/|fonts/|icons/|samples/|sw\\.js|manifest\\.webmanifest|favicon).*)", "destination": "/index.html" }
+  ]
+}

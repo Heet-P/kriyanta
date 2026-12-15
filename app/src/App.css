@@ -1,0 +1,139 @@
+/* ───────── Stage (desktop) ───────── */
+.stage {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--navy-900);
+  color: var(--navy-100);
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 28px;
+  border-bottom: 1px solid var(--navy-750);
+  background: var(--navy-950);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-name { font-size: 21px; font-weight: 800; color: #fff; letter-spacing: -0.01em; line-height: 1.1; }
+.brand-name .dev { font-size: 15px; font-weight: 500; color: var(--yellow); margin-left: 6px; }
+.brand-tag { font-size: 14px; color: var(--navy-300); line-height: 1.2; }
+.topbar-right { display: flex; align-items: center; gap: 14px; }
+.topbar-shop { font-size: 13.5px; color: var(--navy-300); }
+.topbar-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px;
+  border-radius: 8px; color: var(--navy-200); font-size: 14px; font-weight: 600;
+  border: 1px solid var(--navy-700); transition: background var(--t-ui), color var(--t-ui), border-color var(--t-ui);
+}
+.topbar-btn:hover { background: var(--navy-800); color: #fff; }
+.topbar-btn.is-armed { border-color: var(--stop); color: #fff; background: rgba(217, 58, 47, 0.18); }
+
+.compiler-switch {
+  display: inline-flex; padding: 3px; border-radius: 9px; background: var(--navy-850); border: 1px solid var(--navy-700);
+}
+.compiler-switch span {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 6px;
+  font-size: 13.5px; font-weight: 600; color: var(--navy-300); transition: background var(--t-ui), color var(--t-ui);
+}
+.compiler-switch span.is-on { background: var(--navy-700); color: #fff; }
+.compiler-switch span.is-on svg { color: var(--yellow); }
+
+.stage-main {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(340px, 29vw, 500px) minmax(0, 1fr);
+  gap: 24px;
+  padding: 18px 26px 22px 18px;
+}
+.phone-stage { min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.phone-scale { position: relative; flex: none; }
+
+/* ───────── Mobile shell ───────── */
+.mstage { height: 100dvh; display: flex; flex-direction: column; background: var(--navy-900); }
+.mbar {
+  flex: none; display: flex; align-items: center; gap: 10px; height: 52px;
+  padding: 0 10px 0 12px; padding-top: env(safe-area-inset-top); box-sizing: content-box;
+  background: var(--navy-950); color: #fff; border-bottom: 1px solid var(--navy-750);
+}
+.mbar-brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 17px; margin-right: auto; }
+.mswitch { display: inline-flex; background: var(--navy-850); border: 1px solid var(--navy-700); border-radius: 10px; padding: 3px; }
+.mswitch button {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 7px; font-size: 14px; font-weight: 600; color: var(--navy-300);
+}
+.mswitch button.is-on { background: var(--yellow); color: var(--ink); }
+.mswitch-dot { position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--stop-hi); }
+.mphone { flex: 1; min-height: 0; position: relative; }
+.mphone[hidden] { display: none; }
+.mbrain { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--navy-850); color: var(--navy-100); }
+
+/* ───────── Buttons ───────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 38px; padding: 0 15px; border-radius: 8px;
+  font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap; text-decoration: none;
+  transition: background var(--t-ui) var(--ease-out), color var(--t-ui), border-color var(--t-ui), box-shadow var(--t-ui), transform 120ms;
+}
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; }
+.btn--sm { height: 32px; padding: 0 11px; font-size: 13.5px; }
+.btn--lg { height: 46px; padding: 0 18px; font-size: 15.5px; border-radius: 10px; }
+.btn--xl { height: 54px; padding: 0 24px; font-size: 17px; border-radius: 11px; }
+.btn--block { width: 100%; }
+.btn--yellow { background: var(--yellow); color: var(--ink); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12), 0 4px 14px rgba(246, 195, 0, 0.18); }
+.btn--yellow:hover:not(:disabled) { background: var(--yellow-hi); }
+.btn--line { color: #fff; border: 1.5px solid var(--navy-600); background: transparent; }
+.btn--line:hover:not(:disabled), .btn--line.is-on { background: var(--navy-750); border-color: var(--navy-400); }
+.btn--outline { color: var(--text); border: 1.5px solid var(--line-strong); background: var(--card); }
+.btn--outline:hover:not(:disabled) { border-color: var(--text-3); background: var(--paper); }
+.btn--ghost-dark { color: var(--text); background: var(--paper); border: 1px solid var(--line); }
+.btn--ghost-dark:hover { background: #e9edf2; }
+.btn--go { background: var(--go); color: #fff; }
+.btn--go:hover:not(:disabled) { background: #0f8550; }
+.btn--danger, .btn--stop { background: var(--stop); color: #fff; }
+.btn--danger:hover, .btn--stop:hover { background: #c3302a; }
+.btn--done { background: var(--go-wash); color: var(--go); }
+.btn--done:disabled { opacity: 1; }
+.btn--choice { background: var(--card); color: var(--text); border: 1.5px solid var(--line-strong); height: 42px; }
+.btn--choice:hover:not(:disabled) { border-color: var(--ink); background: var(--yellow-wash); }
+
+/* ───────── Signal chips (state) ───────── */
+.sig {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--slate-wash); color: #33415a;
+}
+.sig i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.sig--sm { height: 22px; padding: 0 8px; font-size: 12px; }
+.sig--go { background: var(--go-wash); color: #0c6b41; }
+.sig--go i { background: var(--go); }
+.sig--stop { background: var(--stop-wash); color: #a1251d; }
+.sig--stop i { background: var(--stop); }
+.sig--wait, .sig--run { background: var(--yellow-wash); color: #6b5200; }
+.sig--wait i, .sig--run i { background: var(--yellow-lo); animation: blink 1s steps(2, start) infinite; }
+.sig--slate i, .sig--dedup i { background: var(--slate); }
+.sig--idle i, .sig--off i { background: #9aa6b6; }
+
+@keyframes blink { to { visibility: hidden; } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(246, 195, 0, 0.55); } 100% { box-shadow: 0 0 0 14px rgba(246, 195, 0, 0); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }
+
+/* ───────── FX layer ───────── */
+.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 1000; }
+.fx-flight {
+  position: fixed; left: 0; top: 0; translate: -50% -50%;
+  padding: 3px 10px; border-radius: 7px; font-weight: 700; font-size: 14px; white-space: nowrap;
+  background: var(--yellow); color: var(--ink); box-shadow: 0 6px 18px rgba(10, 24, 48, 0.35);
+}
+.fx-green { background: var(--go); color: #fff; }
+.ghost-finger { position: fixed; left: 0; top: 0; width: 0; height: 0; }
+.ghost-dot {
+  position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55); border: 2.5px solid rgba(17, 20, 24, 0.75);
+  box-shadow: 0 6px 16px rgba(10, 24, 48, 0.35); backdrop-filter: blur(1px);
+}
+.ghost-ripple {
+  position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%;
+  border: 3px solid var(--yellow);
+}
