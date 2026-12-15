@@ -354,7 +354,7 @@
 }
 .heard-phrase.is-lit .heard-count { background: var(--yellow); color: var(--ink); }
 .heard-phrase:hover .heard-count, .heard-phrase.is-focus .heard-count { background: var(--ink); color: var(--yellow); }
-.heard-route { position: relative; min-height: 360px; background: var(--navy-900); border: 1px solid var(--navy-750); border-radius: 14px; overflow: hidden; }
+.heard-route { position: relative; min-height: 470px; background: var(--navy-900); border: 1px solid var(--navy-750); border-radius: 14px; overflow: hidden; }
 .heard-route .route-graph { inset: 0 0 26px 0; }
 .heard-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--navy-300); font-size: 14px; }
 .heard-wait svg { display: inline; margin-right: 6px; vertical-align: -3px; }

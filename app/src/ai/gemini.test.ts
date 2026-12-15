@@ -51,12 +51,12 @@ describe.skipIf(!live)('live Gemini: compile + run through the real client path'
     const started = Date.now();
     const r = await compileFromTrace(SAMPLE_TRACES.orders, { offline: false });
     console.info(`[live] compile took ${Date.now() - started} ms`);
-    expect(Date.now() - started).toBeLessThan(17_000); // 15 s budget, then local fallback
+    expect(Date.now() - started).toBeLessThan(27_000); // 25 s budget, then local fallback
     console.info(`[live] source=${r.source} model=${r.model ?? '-'} steps=${r.workflow.steps.map((s) => s.action).join(' → ')}`);
     console.info(`[live] reasoning:\n  ${r.reasoning.join('\n  ')}`);
     expect(validateWorkflow(r.workflow).filter((i) => i.severity === 'error')).toEqual([]);
     // Gemini within the budget, or a quick on-device fallback that says why (never a hang).
-    if (r.source === 'local') expect(r.reasoning[0]).toMatch(/^Gemini was not used \(/);
+    if (r.source === 'local') expect(r.reasoning[0]).toMatch(/^Gemini .*on-device compiler built this workflow instead/);
     useWorld.getState().saveWorkflow(r.workflow);
 
     const run = startRun(r.workflow, SAMPLE_INPUTS.orders[0].payload, { offline: false, latencyMs: [0, 0] });
@@ -85,9 +85,9 @@ describe.skipIf(!live)('live Gemini: compile + run through the real client path'
     );
     console.info(`[live voice] ${Date.now() - started} ms source=${r.source} model=${r.model ?? '-'} steps=${r.workflow.steps.map((s) => s.action).join(' → ')}`);
     console.info(`[live voice] reasoning:\n  ${r.reasoning.join('\n  ')}`);
-    expect(Date.now() - started).toBeLessThan(17_000);
+    expect(Date.now() - started).toBeLessThan(27_000);
     expect(r.taughtBy).toBe('voice');
-    if (r.source === 'local') expect(r.reasoning[0]).toMatch(/^Gemini was not used \(/);
+    if (r.source === 'local') expect(r.reasoning[0]).toMatch(/^Gemini .*on-device compiler built this workflow instead/);
     expect(validateWorkflow(r.workflow).filter((i) => i.severity === 'error')).toEqual([]);
     expect(r.workflow.steps.some((s) => s.action === 'message.send' && s.requires_approval)).toBe(true);
   }, 30_000);

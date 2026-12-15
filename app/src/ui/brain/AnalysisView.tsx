@@ -9,6 +9,7 @@ import { useUI } from '../state';
 import { answerCompileClarification } from '../lib/actions';
 import { linkClause, splitSentence } from '../lib/voice';
 import { RouteGraph, stationOrder } from './RouteGraph';
+import { topoLevels } from '../lib/api';
 import { runSampleNow } from './RunView';
 
 export const KIND: Record<VariableKind, { label: string; hi: string; icon: LucideIcon; d: string }> = {
@@ -184,7 +185,8 @@ function VoiceHeard({ narration, wf, done }: { narration: string; wf?: Workflow;
   const set = useUI((s) => s.set);
   const pieces = useMemo(() => splitSentence(narration), [narration]);
   const n = wf?.steps.length ?? 0;
-  const perRow = 99; // one straight line: the sentence reads left to right, so does the route
+  const levels = wf ? topoLevels(wf).length : 0;
+  const perRow = levels <= 5 ? Math.max(levels, 1) : Math.ceil(levels / 2);
   const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 600px)').matches;
   const order = useMemo(() => (wf ? stationOrder(wf, narrow ? 2 : perRow) : new Map<string, number>()), [wf, narrow, perRow]);
   const links = useMemo(() => pieces.map((p) => (p.clause && wf ? linkClause(p.text, wf) : null)), [pieces, wf]);

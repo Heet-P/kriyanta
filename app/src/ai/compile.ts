@@ -40,7 +40,7 @@ export interface CompileResult {
 }
 
 /** Gemini gets this long (including a repair) before the on-device compiler takes over. */
-const GEMINI_BUDGET_MS = 15_000;
+const GEMINI_BUDGET_MS = 25_000; // Vercel function limit is 30 s
 
 interface Proposal {
   workflow: Workflow;
@@ -108,7 +108,8 @@ async function compileWith(
       const gem = await gemini();
       return finish({ ...gem, workflow: { ...gem.workflow, version } }, 'gemini', taughtBy);
     } catch (e) {
-      notes.push(`Gemini was not used (${e instanceof Error ? e.message : String(e)}), so the on-device compiler took over.`);
+      console.warn('Gemini compile failed, using the on-device compiler:', e);
+      notes.push(`Gemini ${friendlyReason(e)}, so the on-device compiler built this workflow instead (same checks, no network needed).`);
     }
   }
   const r = local();
@@ -160,7 +161,7 @@ async function proposeWithGemini(task: 'compile' | 'compile_narration', input: C
 
   if (issues.length) {
     const left = GEMINI_BUDGET_MS - (Date.now() - started);
-    if (left < 4_000) throw new Error(`its draft had ${issues.length} error(s) and no time was left for a repair`);
+    if (left < 6_000) throw new Error(`its draft had ${issues.length} error(s) and no time was left for a repair`);
     reasoning.push(`The compiler rejected Gemini's first draft (${issues.map((i) => i.code).join(', ')}); I sent the problems back for one repair.`);
     const second = await callAI<CompileOutput>(task, {
       ...input,
@@ -300,4 +301,15 @@ function mapStrings(v: InputValue, fn: (s: string) => string): InputValue {
   if (Array.isArray(v)) return v.map((x) => mapStrings(x, fn));
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mapStrings(x, fn)]));
   return v;
+}
+
+/** A short, human reason for the fallback note: raw API errors stay in the console, not on screen. */
+function friendlyReason(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/timed out|DEADLINE|504|aborted/i.test(msg)) return 'took too long to answer';
+  if (/GEMINI_API_KEY|NO_KEY/i.test(msg)) return 'is not set up on this server';
+  if (/429|quota|RESOURCE_EXHAUSTED/i.test(msg)) return 'is over its usage limit right now';
+  if (/draft/i.test(msg)) return `proposed a workflow that failed verification (${msg.replace(/^its /, '')})`;
+  if (/fetch|network|Failed to/i.test(msg)) return 'could not be reached';
+  return 'was unavailable';
 }

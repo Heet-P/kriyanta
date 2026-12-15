@@ -26,7 +26,7 @@ export function useRunFollower() {
         const prep = wf.steps.find((st) => st.action === 'message.prepare');
         const ri = (prep ? run.steps[prep.id]?.resolvedInputs : undefined) as Record<string, unknown> | undefined;
         const chats = sel.chats(w);
-        const customer = Object.values(run.steps).map((sr) => (sr.output as Record<string, unknown> | undefined)?.customer).find((x) => typeof x === 'string');
+        const customer = Object.values(run.steps).map((sr) => { const o = (sr.output ?? {}) as Record<string, unknown>; return o.customer ?? o.customer_name ?? o.name; }).find((x) => typeof x === 'string' && x.trim() !== '');
         const match = ri && String(ri.channel ?? 'whatsapp') === 'whatsapp'
           ? chats.find((c) => digits(c.phone) && digits(c.phone) === digits(ri.to)) ?? chats.find((c) => c.from === customer)
           : undefined;

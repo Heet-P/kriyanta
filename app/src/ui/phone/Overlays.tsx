@@ -113,7 +113,7 @@ function ApprovalSheet() {
     const d = sel.drafts({ drafts }).find((x) => x.id === ref)
       ?? sel.drafts({ drafts }).find((x) => Object.values(run.steps).some((sr) => (sr.output as Record<string, unknown> | undefined)?.draft_ref === x.id));
     const dg = (x?: string) => (x ?? '').replace(/\D/g, '').slice(-10);
-    const customer = Object.values(run.steps).map((sr) => (sr.output as Record<string, unknown> | undefined)?.customer).find((x) => typeof x === 'string') as string | undefined;
+    const customer = Object.values(run.steps).map((sr) => { const o = (sr.output ?? {}) as Record<string, unknown>; return o.customer ?? o.customer_name ?? o.name; }).find((x) => typeof x === 'string' && x.trim() !== '') as string | undefined;
     const who = (d ? sel.chats({ chats }).find((c) => dg(c.phone) && dg(c.phone) === dg(d.to))?.from : undefined) ?? customer;
     return { ri, draft: d, who };
   }, [step, run, drafts, chats]);

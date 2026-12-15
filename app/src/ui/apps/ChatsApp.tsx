@@ -34,6 +34,7 @@ export function draftMatches(d: Draft, t: Thread) {
   const b = t.from.toLowerCase();
   // No number in the order: the draft belongs to the chat whose name it greets.
   if (!a) return !!b && d.text.toLowerCase().includes(b);
+  if (dd.length >= 8 || /\d/.test(b)) return false; // numbers only match numbers
   return a === b || a.includes(b) || b.includes(a) || b.split(' ')[0] === a.split(' ')[0];
 }
 

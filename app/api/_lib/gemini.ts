@@ -251,7 +251,7 @@ function compileRequest(input: CompileInput): Built {
       'Return the complete corrected output.',
     );
   }
-  return { system: COMPILE_SYSTEM, prompt: parts.join('\n\n'), schema: compileSchema(input.actions.map((a) => a.id)), timeout: 14_000 };
+  return { system: COMPILE_SYSTEM, prompt: parts.join('\n\n'), schema: compileSchema(input.actions.map((a) => a.id)), timeout: 24_000 };
 }
 
 const NARRATION_SYSTEM = `${COMPILE_SYSTEM}
@@ -278,7 +278,7 @@ function narrationRequest(input: CompileNarrationInput): Built {
       'Return the complete corrected output.',
     );
   }
-  return { system: NARRATION_SYSTEM, prompt: parts.join('\n\n'), schema: compileSchema(input.actions.map((a) => a.id)), timeout: 14_000 };
+  return { system: NARRATION_SYSTEM, prompt: parts.join('\n\n'), schema: compileSchema(input.actions.map((a) => a.id)), timeout: 24_000 };
 }
 
 function compileSchema(actionIds: string[]): Record<string, unknown> {
