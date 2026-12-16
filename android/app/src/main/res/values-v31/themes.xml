@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Kriyanta" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">#0B1830</item>
+        <item name="android:windowSplashScreenBackground">#0B1830</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#F5C518</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
