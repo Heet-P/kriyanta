@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs ./gradlew with a machine-wide lock so parallel agents queue instead of each starting a new
+# Gradle daemon (this PC has 16 GB). Usage: ./kbuild :core:test :app:assembleDebug
+LOCK="$(dirname "$0")/.gradle-build.lock"
+waited=0
+until mkdir "$LOCK" 2>/dev/null; do
+  # Break a stale lock older than 15 minutes (a crashed build).
+  if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +15 2>/dev/null)" ]; then rmdir "$LOCK" 2>/dev/null; continue; fi
+  [ $waited -eq 0 ] && echo "kbuild: another build is running, waiting…" >&2
+  sleep 3; waited=$((waited+3))
+done
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+cd "$(dirname "$0")" && ./gradlew "$@"

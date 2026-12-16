@@ -3,7 +3,7 @@
  * handler (app/api/_lib/gemini.ts). Types only.
  */
 
-export type AITask = 'compile' | 'compile_narration' | 'extract' | 'classify' | 'ocr_struct';
+export type AITask = 'compile' | 'compile_narration' | 'compile_screen' | 'extract' | 'classify' | 'ocr_struct';
 
 export interface ActionBrief {
   id: string;
@@ -34,6 +34,27 @@ export interface CompileInput {
 export interface CompileNarrationInput {
   narration: string;
   scenario: string;
+  actions: ActionBrief[];
+  context: WorldContext;
+  repair?: { previous: unknown; issues: string[] };
+}
+
+/** One OCR'd screen-recording frame (Android teach-by-doing). t = ms since the recording started. */
+export interface ScreenFrame {
+  t: number;
+  /** Package name ("com.whatsapp") or best guess from the frame's content. */
+  app: string;
+  /** Full OCR text of the frame (status and navigation bars cropped). */
+  text: string;
+  /** Lines that were not on the previous frame. */
+  newText: string;
+}
+
+/** Teach by doing it in real apps (Android screen recording): OCR frames, no structured events. */
+export interface CompileScreenInput {
+  frames: ScreenFrame[];
+  narration: string;
+  scenario?: string;
   actions: ActionBrief[];
   context: WorldContext;
   repair?: { previous: unknown; issues: string[] };
