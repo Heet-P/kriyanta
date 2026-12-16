@@ -1,3 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0B1830" android:pathData="M40,30h8v19l14,-19h10l-15,20l16,28h-10l-11,-21l-4,5v16h-8z" />
+    <!-- Sun-yellow K on midnight, as on the KMark, with the orange hand-drawn swoosh under it. -->
+    <group android:translateY="-4">
+        <path android:fillColor="#FFD362" android:pathData="M40,30h8v19l14,-19h10l-15,20l16,28h-10l-11,-21l-4,5v16h-8z" />
+    </group>
+    <path android:strokeColor="#FF6E3A" android:strokeWidth="3.6" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M38,82C48,79.5 60,79.5 72,81" />
 </vector>

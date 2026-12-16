@@ -1,5 +1,17 @@
 package com.naanstop.kriyanta.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,9 +45,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -75,7 +84,6 @@ import com.naanstop.kriyanta.ui.screens.TeachScreen
 import com.naanstop.kriyanta.ui.screens.UnderstandScreen
 import com.naanstop.kriyanta.ui.screens.VoiceTeachScreen
 import com.naanstop.kriyanta.ui.screens.WorkflowScreen
-import com.naanstop.kriyanta.ui.theme.DevKicker
 import com.naanstop.kriyanta.ui.theme.K
 
 private data class Tab(val route: String, val label: String, val hi: String, val icon: ImageVector, val on: ImageVector)
@@ -144,21 +152,7 @@ fun KriyantaRoot(vm: KriyantaViewModel) {
         },
         bottomBar = {
             if (onboarded && topLevel) {
-                NavigationBar(containerColor = K.Navy900, tonalElevation = 0.dp) {
-                    TABS.forEach { t ->
-                        val sel = route == t.route
-                        NavigationBarItem(
-                            selected = sel,
-                            onClick = { if (!sel) nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } },
-                            icon = { Icon(if (sel) t.on else t.icon, null) },
-                            label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = K.Ink, indicatorColor = K.Yellow, selectedTextColor = K.OnNavy,
-                                unselectedIconColor = K.Navy300, unselectedTextColor = K.Navy300,
-                            ),
-                        )
-                    }
-                }
+                PillBar(route) { t -> nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } }
             }
         },
     ) { inner ->
@@ -212,6 +206,39 @@ fun KriyantaRoot(vm: KriyantaViewModel) {
     incoming?.let { inc -> SharePicker(vm, inc, nav) }
 }
 
+/** Bottom tabs as in the style reference: the selected tab is a royal-blue pill holding its icon and label. */
+@Composable
+private fun PillBar(route: String?, onSelect: (Tab) -> Unit) {
+    Surface(
+        color = K.CardWhite,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        modifier = Modifier.shadow(16.dp, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), ambientColor = K.InkC.copy(alpha = 0.08f), spotColor = K.InkC.copy(alpha = 0.12f)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(WindowInsets.navigationBars.asPaddingValues()).padding(horizontal = 12.dp, vertical = 10.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TABS.forEach { t ->
+                val sel = route == t.route
+                val bg by animateColorAsState(if (sel) K.Royal else Color.Transparent, tween(220), label = "tab")
+                Column(
+                    Modifier.weight(1f).padding(horizontal = 4.dp).clip(RoundedCornerShape(22.dp)).background(bg)
+                        .selectable(selected = sel, role = Role.Tab, onClick = { if (!sel) onSelect(t) })
+                        .heightIn(min = 60.dp).padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(if (sel) t.on else t.icon, null, tint = if (sel) Color.White else K.Ink2, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(t.label, style = MaterialTheme.typography.labelMedium, color = if (sel) Color.White else K.Ink2)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun statusBarTop() = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -228,7 +255,6 @@ private fun SharePicker(vm: KriyantaViewModel, inc: Incoming, nav: NavHostContro
         containerColor = K.Navy800,
         title = {
             Column {
-                Text("किसके लिए?", style = DevKicker, color = K.Yellow)
                 Text("Run which workflow?", style = MaterialTheme.typography.titleLarge, color = K.OnNavy)
             }
         },
@@ -246,8 +272,6 @@ private fun SharePicker(vm: KriyantaViewModel, inc: Incoming, nav: NavHostContro
                         shape = RoundedCornerShape(12.dp), color = K.Navy750, modifier = Modifier.padding(top = 8.dp),
                     ) {
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(SCENARIOS[wf.scenario]?.hi ?: "", style = DevKicker, color = K.Yellow)
-                            Spacer(Modifier.width(10.dp))
                             Text(wf.name, style = MaterialTheme.typography.titleSmall, color = K.OnNavy, modifier = Modifier.weight(1f))
                             if (wf.id == auto) Text("Auto", style = MaterialTheme.typography.labelSmall, color = K.GoHi)
                         }

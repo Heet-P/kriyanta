@@ -23,7 +23,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.HourglassTop
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Folder
@@ -38,12 +46,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +65,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -72,21 +81,30 @@ import com.naanstop.kriyanta.sheets.GoogleSheetCard
 import com.naanstop.kriyanta.ui.KriyantaViewModel
 import com.naanstop.kriyanta.ui.Platform
 import com.naanstop.kriyanta.ui.SCENARIOS
-import com.naanstop.kriyanta.ui.components.BoardHeader
 import com.naanstop.kriyanta.ui.components.EmptyNote
 import com.naanstop.kriyanta.ui.components.LineButton
 import com.naanstop.kriyanta.ui.components.Panel
+import com.naanstop.kriyanta.ui.components.Pose
+import com.naanstop.kriyanta.ui.components.RunChip
+import com.naanstop.kriyanta.ui.components.ScreenHeader
 import com.naanstop.kriyanta.ui.components.SectionLabel
+import com.naanstop.kriyanta.ui.components.cornerBlobs
+import com.naanstop.kriyanta.ui.finished
+import com.naanstop.kriyanta.ui.parseShared
+import com.naanstop.kriyanta.core.Run
+import com.naanstop.kriyanta.core.RunState
+import com.naanstop.kriyanta.core.ScenarioId
+import com.naanstop.kriyanta.data.Samples
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.naanstop.kriyanta.ui.rupee
-import com.naanstop.kriyanta.ui.theme.DevKicker
 import com.naanstop.kriyanta.ui.theme.K
 import com.naanstop.kriyanta.ui.theme.MonoSmall
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 // ───────────── Sheet ─────────────
-
-private val SHEET_HI = mapOf("Orders" to "ऑर्डर", "Expenses" to "ख़र्च", "Participants" to "प्रतिभागी")
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -98,27 +116,19 @@ fun SheetScreen(vm: KriyantaViewModel, padding: PaddingValues) {
     val ctx = LocalContext.current
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().cornerBlobs().verticalScroll(rememberScrollState())
             .padding(top = padding.calculateTopPadding() + 16.dp, bottom = padding.calculateBottomPadding() + 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        BoardHeader("शीट", "Your records", Modifier.padding(horizontal = 20.dp), sub = "Every row Kriyanta writes lands here first, then in your Google Sheet.")
-        SecondaryScrollableTabRow(
-            selectedTabIndex = tab, containerColor = Color.Transparent, contentColor = K.OnNavy, edgePadding = 20.dp,
-            indicator = { TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(tab), color = K.Yellow, height = 3.dp) },
-            divider = {},
+        ScreenHeader("Your records", Modifier.padding(horizontal = 20.dp), sub = "Every row lands here first, then in your Google Sheet.", pose = Pose.Clipboard)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            names.forEachIndexed { i, n ->
-                Tab(selected = tab == i, onClick = { tab = i }, modifier = Modifier.heightIn(min = 56.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 6.dp)) {
-                        Text(SHEET_HI[n] ?: "", style = DevKicker.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize), color = if (tab == i) K.Yellow else K.Navy400)
-                        Text("$n · ${world.sheets[n]?.rows?.size ?: 0}", style = MaterialTheme.typography.titleSmall, color = if (tab == i) K.OnNavy else K.Navy300)
-                    }
-                }
-            }
+            names.forEachIndexed { i, n -> FilterPill("$n · ${world.sheets[n]?.rows?.size ?: 0}", tab == i) { tab = i } }
         }
         if (sheet != null) {
-            Box(Modifier.padding(horizontal = 16.dp)) { SheetTable(sheet) }
+            Box(Modifier.padding(horizontal = 20.dp)) { SheetTable(sheet) }
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LineButton("Export CSV", {
                     runCatching { CsvExport.export(ctx, sheet) }
@@ -128,27 +138,28 @@ fun SheetScreen(vm: KriyantaViewModel, padding: PaddingValues) {
             }
         }
         world.mirrorNote?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = K.Navy300, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = K.Ink2, modifier = Modifier.padding(horizontal = 20.dp))
         }
-        Box(Modifier.padding(horizontal = 16.dp)) { GoogleSheetCard(Modifier.fillMaxWidth()) }
+        Box(Modifier.padding(horizontal = 20.dp)) { GoogleSheetCard(Modifier.fillMaxWidth()) }
 
         if (world.invoices.isNotEmpty()) {
             SectionLabel("Invoices", Modifier.padding(horizontal = 20.dp))
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                world.invoices.sortedByDescending { it.createdAt }.forEach { inv ->
+            Panel(Modifier.padding(horizontal = 20.dp), padding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                world.invoices.sortedByDescending { it.createdAt }.forEachIndexed { i, inv ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = K.Hairline)
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(K.Navy850).border(1.dp, K.Navy750, RoundedCornerShape(14.dp))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .clickable(enabled = !inv.pdfPath.isNullOrBlank()) { inv.pdfPath?.let { if (!Platform.openPdf(ctx, it)) Platform.sharePdf(ctx, it) } }
-                            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                            .heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Description, null, tint = Color(0xFFE0798F))
+                        IconTile(Icons.Outlined.Description, K.Rose, K.StopText)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(inv.invoiceNo, style = MaterialTheme.typography.titleSmall, color = K.OnNavy)
-                            Text(inv.customer, style = MaterialTheme.typography.bodySmall, color = K.Navy300)
+                            Text(inv.invoiceNo, style = MaterialTheme.typography.titleSmall, color = K.InkC)
+                            Text(inv.customer, style = MaterialTheme.typography.bodySmall, color = K.Ink2)
                         }
-                        Text(rupee(inv.total), style = MaterialTheme.typography.titleMedium, color = K.Yellow)
+                        Text(rupee(inv.total), style = MaterialTheme.typography.titleMedium, color = K.InkC)
                     }
                 }
             }
@@ -159,24 +170,24 @@ fun SheetScreen(vm: KriyantaViewModel, padding: PaddingValues) {
 @Composable
 private fun SheetTable(sheet: com.naanstop.kriyanta.core.Sheet) {
     val colW = sheet.columns.associateWith { c -> if (c in setOf("Qty", "ID")) 88.dp else if (c.contains("Email") || c == "Merchant" || c == "Customer") 168.dp else 120.dp }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(K.Card).horizontalScroll(rememberScrollState())) {
-        Row(Modifier.background(Color(0xFF1F7A3F))) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(K.CardWhite).border(1.dp, K.Hairline, RoundedCornerShape(18.dp)).horizontalScroll(rememberScrollState())) {
+        Row(Modifier.background(K.Midnight)) {
             Box(Modifier.width(40.dp).padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text("#", style = MonoSmall, color = Color.White) }
             sheet.columns.forEach { c ->
                 Text(c, style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.width(colW.getValue(c)).padding(horizontal = 10.dp, vertical = 10.dp))
             }
         }
         if (sheet.rows.isEmpty()) {
-            Text("No rows yet. The first order will appear here.", style = MaterialTheme.typography.bodyMedium, color = K.Text2, modifier = Modifier.padding(16.dp))
+            Text("No rows yet. The first order will appear here.", style = MaterialTheme.typography.bodyMedium, color = K.Ink2, modifier = Modifier.padding(16.dp))
         }
         sheet.rows.forEachIndexed { i, row ->
-            Row(Modifier.background(if (i % 2 == 0) K.Card else Color(0xFFF1F5F2))) {
-                Box(Modifier.width(40.dp).padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text("${i + 1}", style = MonoSmall, color = K.Text2) }
+            Row(Modifier.background(if (i % 2 == 0) K.CardWhite else K.Cream)) {
+                Box(Modifier.width(40.dp).padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text("${i + 1}", style = MonoSmall, color = K.Ink2) }
                 sheet.columns.forEach { c ->
                     val v = (row[c] as? JsonPrimitive)?.contentOrNull ?: ""
                     Text(
                         if ((c == "Total" || c == "Unit price" || c == "Amount") && v.toDoubleOrNull() != null) rupee(v.toDouble()) else v,
-                        style = MaterialTheme.typography.bodyMedium, color = K.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium, color = K.InkC, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.width(colW.getValue(c)).padding(horizontal = 10.dp, vertical = 10.dp),
                     )
                 }
@@ -187,19 +198,122 @@ private fun SheetTable(sheet: com.naanstop.kriyanta.core.Sheet) {
 
 // ───────────── History ─────────────
 
+private enum class RunFilter(val label: String, val test: (Run) -> Boolean) {
+    All("All", { true }),
+    Done("Successful", { it.state == RunState.COMPLETED }),
+    Live("In progress", { !it.state.finished }),
+    Failed("Failed", { it.state == RunState.FAILED }),
+}
+
 @Composable
 fun HistoryScreen(padding: PaddingValues, onRun: (String) -> Unit) {
     val runs by AppData.runs.runs.collectAsStateWithLifecycle()
     val wfs by AppData.workflows.all.collectAsStateWithLifecycle()
-    val names = wfs.associate { it.id to it.name }
+    val byId = wfs.associateBy { it.id }
+    var filter by rememberSaveable { mutableStateOf(RunFilter.All) }
+    val shown = runs.filter(filter.test)
     LazyColumn(
+        Modifier.fillMaxSize().cornerBlobs(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 16.dp, bottom = padding.calculateBottomPadding() + 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item { BoardHeader("इतिहास", "History", sub = "Every run, with each step and its idempotency key. Nothing is ever written twice.") }
-        item { Spacer(Modifier.height(4.dp)) }
+        item { ScreenHeader("History", sub = "All your runs and results in one place.", pose = Pose.History) }
+        item {
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile("Completed", runs.count { it.state == RunState.COMPLETED }, Icons.Outlined.CheckCircle, K.Mint, K.GoText, Modifier.weight(1f))
+                StatTile("In progress", runs.count { !it.state.finished }, Icons.Outlined.HourglassTop, K.Butter, K.WaitText, Modifier.weight(1f))
+                StatTile("Failed", runs.count { it.state == RunState.FAILED }, Icons.Outlined.ErrorOutline, K.Rose, K.StopText, Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RunFilter.entries.forEach { f -> FilterPill(f.label, filter == f) { filter = f } }
+            }
+        }
         if (runs.isEmpty()) item { EmptyNote("No runs yet. Test a workflow, or send it an order on WhatsApp.") }
-        items(runs, key = { it.id }) { r -> RunRow(r, names[r.workflowId]) { onRun(r.id) } }
+        else if (shown.isEmpty()) item { EmptyNote("Nothing here yet.", pose = Pose.Idle) }
+        items(shown, key = { it.id }) { r ->
+            val wf = byId[r.workflowId]
+            HistoryRow(r, wf?.name, wf?.scenario) { onRun(r.id) }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(label: String, count: Int, icon: ImageVector, bg: Color, fg: Color, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(20.dp)).background(bg).padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "$label: $count" },
+    ) {
+        Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(6.dp))
+        Text("$count", style = MaterialTheme.typography.headlineMedium, color = K.InkC)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = K.InkC, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A filter or tab pill: the selected one is the royal pill. */
+@Composable
+private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(50),
+        color = if (selected) K.Royal else K.CardWhite,
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, K.Hairline),
+        modifier = Modifier.heightIn(min = 48.dp).semantics { this.selected = selected },
+    ) {
+        Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else K.InkC, modifier = Modifier.padding(vertical = 14.dp))
+        }
+    }
+}
+
+@Composable
+private fun IconTile(icon: ImageVector, bg: Color, fg: Color) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(bg), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = fg, modifier = Modifier.size(22.dp))
+    }
+}
+
+private val WHEN = SimpleDateFormat("d MMM, h:mm a", Locale("en", "IN"))
+
+@Composable
+private fun HistoryRow(r: Run, wfName: String?, scenario: ScenarioId?, onClick: () -> Unit) {
+    val (bg, fg) = when {
+        r.state == RunState.COMPLETED -> K.Mint to K.GoText
+        r.state == RunState.FAILED -> K.Rose to K.StopText
+        !r.state.finished -> K.Butter to K.WaitText
+        else -> K.Navy800 to K.Ink2
+    }
+    val icon = when (scenario) {
+        ScenarioId.EXPENSES -> Icons.Outlined.ReceiptLong
+        ScenarioId.EVENTS -> Icons.Outlined.Event
+        else -> Icons.Outlined.ShoppingBag
+    }
+    val (sender, text) = parseShared(r.trigger.payload)
+    val who = sender ?: if (Samples.isImagePayload(text)) "Receipt photo" else null
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(20.dp), color = K.CardWhite,
+        border = androidx.compose.foundation.BorderStroke(1.dp, K.Hairline), modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.heightIn(min = 72.dp).padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon, bg, fg)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(wfName ?: "Removed workflow", style = MaterialTheme.typography.titleSmall, color = K.InkC, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.CalendarMonth, null, tint = K.Ink2, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        listOfNotNull(WHEN.format(Date(r.startedAt)), who).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = K.Ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                RunChip(r.state)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = K.Ink2)
+        }
     }
 }
 
@@ -216,11 +330,11 @@ fun SettingsScreen(vm: KriyantaViewModel, padding: PaddingValues) {
     var confirm by remember { mutableStateOf(false) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 16.dp, bottom = padding.calculateBottomPadding() + 32.dp),
+        Modifier.fillMaxSize().cornerBlobs().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BoardHeader("गोपनीयता", "Settings and privacy", sub = "Kriyanta works on this phone. Here is what it uses and keeps.")
+        ScreenHeader("Settings", sub = "Everything runs on this phone. Here is what it uses and keeps.", pose = Pose.Help)
 
         SectionLabel("How it runs")
         Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
@@ -232,7 +346,7 @@ fun SettingsScreen(vm: KriyantaViewModel, padding: PaddingValues) {
             }
         }
         if (wfs.isNotEmpty()) {
-            Text("Which workflow handles WhatsApp orders", style = MaterialTheme.typography.titleSmall, color = K.Navy200, modifier = Modifier.padding(top = 4.dp))
+            Text("Which workflow handles WhatsApp orders", style = MaterialTheme.typography.titleSmall, color = K.InkC, modifier = Modifier.padding(top = 4.dp))
             Panel(padding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                 wfs.forEach { wf ->
                     Row(
@@ -240,11 +354,11 @@ fun SettingsScreen(vm: KriyantaViewModel, padding: PaddingValues) {
                             .heightIn(min = 52.dp).padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(s.autoWorkflowId == wf.id, null, colors = RadioButtonDefaults.colors(selectedColor = K.Yellow, unselectedColor = K.Navy400))
+                        RadioButton(s.autoWorkflowId == wf.id, null, colors = RadioButtonDefaults.colors(selectedColor = K.Royal, unselectedColor = K.Ink3))
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text(wf.name, style = MaterialTheme.typography.bodyLarge, color = K.OnNavy)
-                            Text("${SCENARIOS[wf.scenario]?.title} · v${wf.version}", style = MaterialTheme.typography.bodySmall, color = K.Navy400)
+                            Text(wf.name, style = MaterialTheme.typography.bodyLarge, color = K.InkC)
+                            Text("${SCENARIOS[wf.scenario]?.title} · v${wf.version}", style = MaterialTheme.typography.bodySmall, color = K.Ink2)
                         }
                     }
                 }
@@ -271,8 +385,8 @@ fun SettingsScreen(vm: KriyantaViewModel, padding: PaddingValues) {
 
         if (DebugTriggers.enabled) DebugPanel()
 
-        LineButton("Reset demo shop", { confirm = true }, Modifier.fillMaxWidth(), icon = Icons.Outlined.RestartAlt, color = K.StopHi)
-        Text("Kriyanta ${BuildConfig.VERSION_NAME} · AI ${BuildConfig.AI_ENDPOINT}", style = MonoSmall, color = K.Navy400)
+        LineButton("Reset demo shop", { confirm = true }, Modifier.fillMaxWidth(), icon = Icons.Outlined.RestartAlt, color = K.StopText)
+        Text("Kriyanta ${BuildConfig.VERSION_NAME} · AI ${BuildConfig.AI_ENDPOINT}", style = MonoSmall, color = K.Ink2)
     }
 
     if (confirm) {
@@ -280,9 +394,9 @@ fun SettingsScreen(vm: KriyantaViewModel, padding: PaddingValues) {
             onDismissRequest = { confirm = false },
             title = { Text("Reset the demo shop?") },
             text = { Text("This clears learned workflows, runs, invoices, drafts and sheet rows on this phone. Your Google Sheet is not touched.") },
-            confirmButton = { TextButton({ vm.resetDemo(); confirm = false; vm.say("Demo shop reset") }) { Text("Reset", color = K.StopHi) } },
-            dismissButton = { TextButton({ confirm = false }) { Text("Keep", color = K.Navy100) } },
-            containerColor = K.Navy800, titleContentColor = K.OnNavy, textContentColor = K.Navy200,
+            confirmButton = { TextButton({ vm.resetDemo(); confirm = false; vm.say("Demo shop reset") }) { Text("Reset", color = K.StopText) } },
+            dismissButton = { TextButton({ confirm = false }) { Text("Keep", color = K.Royal) } },
+            containerColor = K.CardWhite, titleContentColor = K.InkC, textContentColor = K.Ink2,
         )
     }
 }
@@ -293,41 +407,50 @@ private fun ToggleRow(icon: ImageVector, title: String, body: String, on: Boolea
         Modifier.fillMaxWidth().clickable(role = Role.Switch) { onChange(!on) }.heightIn(min = 64.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = K.Yellow, modifier = Modifier.size(22.dp))
+        SmallTile(icon)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = K.OnNavy)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = K.Navy300)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = K.InkC)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = K.Ink2)
         }
         Spacer(Modifier.width(8.dp))
-        Switch(on, onChange, colors = SwitchDefaults.colors(checkedThumbColor = K.Ink, checkedTrackColor = K.Yellow, uncheckedTrackColor = K.Navy800, uncheckedBorderColor = K.Navy600, uncheckedThumbColor = K.Navy300))
+        Switch(on, onChange, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = K.Royal, uncheckedTrackColor = K.Navy800, uncheckedBorderColor = K.Navy600, uncheckedThumbColor = K.Ink3))
     }
 }
 
 @Composable
 private fun StatusRow(icon: ImageVector, title: String, body: String, ok: Boolean, onFix: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = K.Navy200, modifier = Modifier.size(22.dp))
+        SmallTile(icon)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = K.OnNavy)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = K.Navy300)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = K.InkC)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = K.Ink2)
         }
-        if (ok) Text("On", style = MaterialTheme.typography.labelLarge, color = K.GoHi, modifier = Modifier.padding(horizontal = 12.dp))
-        else if (onFix != null) TextButton(onFix) { Text("Turn on", color = K.Yellow) }
-        else Text("Off", style = MaterialTheme.typography.labelLarge, color = K.Navy400, modifier = Modifier.padding(horizontal = 12.dp))
+        if (ok) Text("On", style = MaterialTheme.typography.labelMedium, color = K.GoText,
+            modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(K.Mint).padding(horizontal = 12.dp, vertical = 5.dp))
+        else if (onFix != null) TextButton(onFix, modifier = Modifier.heightIn(min = 48.dp)) { Text("Turn on", color = K.Royal) }
+        else Text("Off", style = MaterialTheme.typography.labelMedium, color = K.Ink2,
+            modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(K.Navy800).padding(horizontal = 12.dp, vertical = 5.dp))
     }
 }
 
 @Composable
 private fun InfoRow(icon: ImageVector, title: String, body: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
-        Icon(icon, null, tint = K.Navy200, modifier = Modifier.size(22.dp))
+        SmallTile(icon)
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = K.OnNavy)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = K.Navy300)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = K.InkC)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = K.Ink2)
         }
+    }
+}
+
+@Composable
+private fun SmallTile(icon: ImageVector) {
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(K.Lilac), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = K.Royal, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -339,7 +462,7 @@ private fun DebugPanel() {
     val events by OrderInbox.events.collectAsStateWithLifecycle()
     SectionLabel("Demo tools (debug build)")
     Panel(padding = PaddingValues(14.dp)) {
-        Text("Post a WhatsApp-style notification, exactly as a customer message would arrive.", style = MaterialTheme.typography.bodySmall, color = K.Navy300)
+        Text("Post a WhatsApp-style notification, exactly as a customer message would arrive.", style = MaterialTheme.typography.bodySmall, color = K.Ink2)
         Spacer(Modifier.height(10.dp))
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DebugTriggers.samples.forEach { smp ->
@@ -348,9 +471,9 @@ private fun DebugPanel() {
         }
         if (events.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            Text("Watcher log", style = MaterialTheme.typography.titleSmall, color = K.Navy200)
+            Text("Watcher log", style = MaterialTheme.typography.titleSmall, color = K.InkC)
             events.takeLast(8).reversed().forEach { e ->
-                Text("${e.outcome} · ${e.sender}: ${e.text}", style = MonoSmall, color = K.Navy300, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                Text("${e.outcome} · ${e.sender}: ${e.text}", style = MonoSmall, color = K.Ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }

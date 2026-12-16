@@ -1,7 +1,7 @@
 package com.naanstop.kriyanta.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,16 +17,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,35 +47,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naanstop.kriyanta.core.Run
-import com.naanstop.kriyanta.core.StepState
-import com.naanstop.kriyanta.ui.isSideEffect
-import com.naanstop.kriyanta.ui.Tone
-import com.naanstop.kriyanta.ui.components.SignalChip
 import com.naanstop.kriyanta.core.RunState
+import com.naanstop.kriyanta.core.ScenarioId
+import com.naanstop.kriyanta.core.StepState
 import com.naanstop.kriyanta.core.Workflow
 import com.naanstop.kriyanta.data.AppData
 import com.naanstop.kriyanta.data.Samples
 import com.naanstop.kriyanta.ui.KriyantaViewModel
 import com.naanstop.kriyanta.ui.Platform
 import com.naanstop.kriyanta.ui.SCENARIOS
-import com.naanstop.kriyanta.ui.approvals
+import com.naanstop.kriyanta.ui.Tone
 import com.naanstop.kriyanta.ui.components.EmptyNote
 import com.naanstop.kriyanta.ui.components.KMark
-import com.naanstop.kriyanta.ui.components.LineButton
-import com.naanstop.kriyanta.ui.components.MonoTag
+import com.naanstop.kriyanta.ui.components.Pose
+import com.naanstop.kriyanta.ui.components.PrimaryButton
 import com.naanstop.kriyanta.ui.components.RunChip
-import com.naanstop.kriyanta.ui.components.SectionLabel
-import com.naanstop.kriyanta.ui.components.YellowButton
+import com.naanstop.kriyanta.ui.components.ScreenHeader
+import com.naanstop.kriyanta.ui.components.SignalChip
+import com.naanstop.kriyanta.ui.components.cornerBlobs
+import com.naanstop.kriyanta.ui.isSideEffect
 import com.naanstop.kriyanta.ui.parseShared
-import com.naanstop.kriyanta.ui.theme.DevKicker
 import com.naanstop.kriyanta.ui.theme.K
 import com.naanstop.kriyanta.ui.timeAgo
 
@@ -96,44 +107,46 @@ fun HomeScreen(
     val minutes = done.sumOf { SCENARIOS[byId[it.workflowId]?.scenario]?.minutes ?: 3 }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Brand row and title share one item so the corner blobs sit behind both, not over the brand row.
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                KMark(36.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("Kriyanta", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = K.OnNavy)
-                        Spacer(Modifier.width(8.dp))
-                        Text("क्रियान्त", style = DevKicker, color = K.Yellow, modifier = Modifier.padding(bottom = 2.dp))
+            Column(Modifier.bleed(20.dp).cornerBlobs(tall = true).padding(horizontal = 20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    KMark(40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Kriyanta", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = K.InkC)
+                        Text(Samples.SHOP, style = MaterialTheme.typography.bodySmall, color = K.Ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(Samples.SHOP, style = MaterialTheme.typography.bodySmall, color = K.Navy300)
+                    IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings and privacy", tint = K.InkC) }
                 }
-                IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings and privacy", tint = K.Navy200) }
+                Spacer(Modifier.height(24.dp))
+                ScreenHeader("Work smarter with Kriyanta.", sub = "Teach once. Let it run for you.", pose = Pose.Wave, marker = true)
             }
         }
-        item { SavedBoard(minutes, done.size, workflows.size) }
+        item { SavedCard(minutes, done.size) }
         item {
-            WatcherStrip(
-                listening = listening, auto = settings.autoTrigger,
-                wfName = settings.autoWorkflowId?.let { byId[it]?.name },
+            WatcherRow(
+                listening = listening, auto = settings.autoTrigger && settings.autoWorkflowId?.let { byId[it] } != null,
                 onFix = { if (!listening) Platform.openListenerSettings(ctx) else settings.autoWorkflowId?.let(onWorkflow) },
             )
         }
-        item { TeachCta(onTeach) }
 
-        item { SectionLabel("Learned workflows") }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Your workflows", style = MaterialTheme.typography.titleLarge, color = K.InkC, modifier = Modifier.semantics { heading() })
+                Spacer(Modifier.width(10.dp))
+                if (workflows.isNotEmpty()) CountPill(workflows.size)
+            }
+        }
         if (workflows.isEmpty()) {
-            item { EmptyNote("Nothing learned yet. Teach a task once, or watch the sample, and it appears here ready to run.") }
+            item { EmptyNote("Nothing learned yet. Teach a task once and it shows up here.") }
         } else {
             items(workflows, key = { it.id }) { wf ->
-                WorkflowCard(
+                WorkflowRow(
                     wf = wf,
-                    // Same count as the savings board: jobs actually done (repeats did no work).
-                    runs = done.count { it.workflowId == wf.id },
-                    minutes = done.count { it.workflowId == wf.id } * (SCENARIOS[wf.scenario]?.minutes ?: 3),
                     auto = settings.autoTrigger && settings.autoWorkflowId == wf.id,
                     onAuto = { on ->
                         AppData.settings.update { s -> if (on) s.copy(autoTrigger = true, autoWorkflowId = wf.id) else s.copy(autoTrigger = false) }
@@ -146,146 +159,160 @@ fun HomeScreen(
                 )
             }
         }
+        item { PrimaryButton("Teach a new workflow", onTeach, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add, big = true) }
 
-        item { SectionLabel("Recent runs") }
+        item {
+            Text(
+                "Recent runs", style = MaterialTheme.typography.titleMedium, color = K.Ink2,
+                modifier = Modifier.padding(top = 12.dp).semantics { heading() },
+            )
+        }
         if (runs.isEmpty()) {
-            item { EmptyNote("Runs show up here with their status, the moment an order comes in.") }
+            item { EmptyNote("Runs show up here the moment an order comes in.") }
         } else {
             items(runs.take(5), key = { it.id }) { r -> RunRow(r, byId[r.workflowId]?.name) { onRun(r.id) } }
         }
     }
 }
 
-@Composable
-private fun SavedBoard(minutes: Int, runs: Int, learned: Int) {
-    Surface(shape = RoundedCornerShape(18.dp), color = K.Yellow, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Text("समय बचा", style = DevKicker, color = K.Ink.copy(alpha = 0.7f))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("$minutes", style = MaterialTheme.typography.displayMedium, color = K.Ink)
-                    Spacer(Modifier.width(6.dp))
-                    Text("min", style = MaterialTheme.typography.titleLarge, color = K.Ink, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                Text("saved so far · about 4 min per order", style = MaterialTheme.typography.bodySmall, color = K.Ink.copy(alpha = 0.75f))
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("$runs done", style = MaterialTheme.typography.titleMedium, color = K.Ink)
-                Text("$learned learned", style = MaterialTheme.typography.titleMedium, color = K.Ink)
-            }
-        }
-    }
+/** Widens a full-width item past the list's side padding, so decoration can reach the screen edge. */
+private fun Modifier.bleed(x: Dp) = layout { m, c ->
+    val px = x.roundToPx()
+    val p = m.measure(c.copy(minWidth = c.minWidth + 2 * px, maxWidth = c.maxWidth + 2 * px))
+    layout(c.maxWidth, p.height) { p.place(-px, 0) }
 }
 
+private val CardShape = RoundedCornerShape(24.dp)
+
 @Composable
-private fun WatcherStrip(listening: Boolean, auto: Boolean, wfName: String?, onFix: () -> Unit) {
-    val on = listening && auto && wfName != null
+private fun SavedCard(minutes: Int, runs: Int) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) androidx.compose.ui.graphics.Color(0xFF0F3B2C) else K.Navy850)
-            .border(1.dp, if (on) K.Go else K.Navy750, RoundedCornerShape(14.dp))
-            .clickable(onClick = onFix).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth()
+            .shadow(10.dp, CardShape, ambientColor = K.InkC.copy(alpha = 0.06f), spotColor = K.InkC.copy(alpha = 0.10f))
+            .clip(CardShape).background(K.CardWhite).padding(horizontal = 18.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (on) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff, null, tint = if (on) K.GoHi else K.Navy300)
-        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(K.Peach), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Bolt, null, tint = K.Orange, modifier = Modifier.size(32.dp))
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("$minutes", style = MaterialTheme.typography.displaySmall, color = K.InkC)
+                Spacer(Modifier.width(6.dp))
+                Text("min", style = MaterialTheme.typography.titleMedium, color = K.InkC, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            Spacer(Modifier.height(2.dp))
             Text(
-                when {
-                    on -> "Watching WhatsApp for orders"
-                    !listening -> "Order watcher is off"
-                    else -> "Auto-run is off"
-                },
-                style = MaterialTheme.typography.titleSmall, color = if (on) K.GoHi else K.OnNavy,
-            )
-            Text(
-                when {
-                    on -> "New orders run “$wfName” and wait for your approval"
-                    !listening -> "Tap to allow Kriyanta to read WhatsApp notifications"
-                    else -> "Switch on “Auto on WhatsApp” for a workflow below"
-                },
-                style = MaterialTheme.typography.bodySmall, color = K.Navy300,
+                "saved so far · $runs run${if (runs == 1) "" else "s"} done",
+                style = MaterialTheme.typography.bodyMedium, color = K.Ink2,
             )
         }
     }
 }
 
+/** A slim line about the WhatsApp watcher. Tapping it fixes whatever is off. */
 @Composable
-private fun TeachCta(onTeach: () -> Unit) {
+private fun WatcherRow(listening: Boolean, auto: Boolean, onFix: () -> Unit) {
+    val on = listening && auto
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(K.Navy800).border(1.dp, K.Navy700, RoundedCornerShape(18.dp))
-            .clickable(role = Role.Button, onClick = onTeach).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(if (on) K.Mint else K.Navy800)
+            .clickable(role = Role.Button, onClick = onFix).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(K.Yellow), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.PanTool, null, tint = K.Ink, modifier = Modifier.size(26.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Teach a new task", style = MaterialTheme.typography.titleLarge, color = K.OnNavy)
-            Text("Do it once, or just say it. Kriyanta learns the steps.", style = MaterialTheme.typography.bodyMedium, color = K.Navy300)
-        }
-        Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = K.Yellow)
+        Icon(if (on) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff, null, tint = if (on) K.GoText else K.Ink2, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            when {
+                on -> "Watching WhatsApp for new orders"
+                !listening -> "Order watcher is off"
+                else -> "Auto-run is off. Switch it on below."
+            },
+            style = MaterialTheme.typography.titleSmall, color = if (on) K.GoText else K.InkC,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        if (!listening) Text("Turn on", style = MaterialTheme.typography.labelLarge, color = K.Royal)
     }
 }
 
 @Composable
-private fun WorkflowCard(wf: Workflow, runs: Int, minutes: Int, auto: Boolean, onAuto: (Boolean) -> Unit, onOpen: () -> Unit, onTest: () -> Unit) {
+private fun CountPill(n: Int) = Text(
+    "$n", style = MaterialTheme.typography.labelMedium, color = K.Midnight,
+    modifier = Modifier.clip(RoundedCornerShape(50)).background(K.Lilac).padding(horizontal = 10.dp, vertical = 3.dp),
+)
+
+private data class Tile(val icon: ImageVector, val bg: Color, val fg: Color)
+
+private fun tileFor(s: ScenarioId?) = when (s) {
+    ScenarioId.ORDERS -> Tile(Icons.Outlined.Chat, K.Mint, K.GoText)
+    ScenarioId.EXPENSES -> Tile(Icons.Outlined.ReceiptLong, K.Butter, K.WaitText)
+    ScenarioId.EVENTS -> Tile(Icons.Outlined.EventAvailable, K.Lilac, K.Royal)
+    null -> Tile(Icons.Outlined.Chat, K.Lilac, K.Royal)
+}
+
+@Composable
+private fun WorkflowRow(wf: Workflow, auto: Boolean, onAuto: (Boolean) -> Unit, onOpen: () -> Unit, onTest: () -> Unit) {
+    val tile = tileFor(wf.scenario)
+    val canTest = Samples.inputs[wf.scenario]?.isNotEmpty() == true
     Surface(
-        shape = RoundedCornerShape(18.dp), color = K.Navy850, border = androidx.compose.foundation.BorderStroke(1.dp, if (auto) K.Yellow.copy(alpha = 0.6f) else K.Navy750),
-        modifier = Modifier.fillMaxWidth(), onClick = onOpen,
+        shape = CardShape, color = K.CardWhite,
+        modifier = Modifier.fillMaxWidth().shadow(10.dp, CardShape, ambientColor = K.InkC.copy(alpha = 0.06f), spotColor = K.InkC.copy(alpha = 0.10f)),
     ) {
-        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(SCENARIOS[wf.scenario]?.hi ?: "", style = DevKicker, color = K.Yellow, modifier = Modifier.weight(1f))
-                MonoTag("v${wf.version}")
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(wf.name, style = MaterialTheme.typography.titleLarge, color = K.OnNavy, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Meta("${wf.steps.size} steps")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Lock, null, tint = K.Navy300, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(3.dp))
-                    Meta("${wf.approvals()} approval${if (wf.approvals() == 1) "" else "s"}")
-                }
-                Meta("$runs done")
-                if (minutes > 0) Meta("$minutes min saved")
-            }
-            Spacer(Modifier.height(12.dp))
+        Column {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(K.Navy900)
-                    .clickable(role = Role.Switch) { onAuto(!auto) }.heightIn(min = 52.dp).padding(horizontal = 14.dp),
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(start = 16.dp, end = 10.dp, top = 16.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Auto on WhatsApp", style = MaterialTheme.typography.titleSmall, color = K.OnNavy)
-                    Text(if (auto) "Runs on every new order message" else "Runs only when you start it", style = MaterialTheme.typography.bodySmall, color = K.Navy300)
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(tile.bg), contentAlignment = Alignment.Center) {
+                    Icon(tile.icon, null, tint = tile.fg, modifier = Modifier.size(24.dp))
                 }
-                Switch(
-                    checked = auto, onCheckedChange = onAuto,
-                    colors = SwitchDefaults.colors(checkedThumbColor = K.Ink, checkedTrackColor = K.Yellow, uncheckedTrackColor = K.Navy800, uncheckedBorderColor = K.Navy600, uncheckedThumbColor = K.Navy300),
-                )
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(wf.name, style = MaterialTheme.typography.titleMedium, color = K.InkC, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        SCENARIOS[wf.scenario]?.blurb ?: "${wf.steps.size} steps",
+                        style = MaterialTheme.typography.bodySmall, color = K.Ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                if (auto) SignalChip("Running", Tone.Go, live = true) else SignalChip("Ready", Tone.Off)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = K.Ink3)
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LineButton("Route", onOpen, Modifier.weight(1f), icon = Icons.Outlined.Route)
-                YellowButton("Test run", onTest, Modifier.weight(1f), icon = Icons.Rounded.PlayArrow, enabled = Samples.inputs[wf.scenario]?.isNotEmpty() == true)
+            HorizontalDivider(color = K.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).toggleable(value = auto, role = Role.Switch, onValueChange = onAuto)
+                        .heightIn(min = 52.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Switch(
+                        checked = auto, onCheckedChange = null,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White, checkedTrackColor = K.Royal,
+                            uncheckedTrackColor = K.Navy800, uncheckedBorderColor = K.Navy600, uncheckedThumbColor = K.Ink2,
+                        ),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("Auto on WhatsApp", style = MaterialTheme.typography.titleSmall, color = K.InkC, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = onTest, enabled = canTest, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp), tint = if (canTest) K.Royal else K.Ink3)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Test run", style = MaterialTheme.typography.labelLarge, color = if (canTest) K.Royal else K.Ink3)
+                }
             }
         }
     }
 }
-
-@Composable
-private fun Meta(t: String) = Text(t, style = MaterialTheme.typography.bodyMedium, color = K.Navy300)
 
 @Composable
 fun RunRow(r: Run, wfName: String?, onClick: () -> Unit) {
     val (sender, text) = parseShared(r.trigger.payload)
-    Surface(shape = RoundedCornerShape(14.dp), color = K.Navy850, border = androidx.compose.foundation.BorderStroke(1.dp, K.Navy750), onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(18.dp), color = K.CardWhite, border = BorderStroke(1.dp, K.Hairline), onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(
                 buildString { if (sender != null) append("$sender: "); append(if (Samples.isImagePayload(text)) "Receipt photo" else text) },
-                style = MaterialTheme.typography.bodyLarge, color = K.OnNavy, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge, color = K.InkC, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -293,7 +320,7 @@ fun RunRow(r: Run, wfName: String?, onClick: () -> Unit) {
                 Spacer(Modifier.width(10.dp))
                 Text(
                     listOfNotNull(wfName, timeAgo(r.startedAt), if (r.trigger.source == "whatsapp_notification") "from WhatsApp" else null).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = K.Navy300, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = K.Ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }

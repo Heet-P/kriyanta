@@ -4,7 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,22 +32,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Textsms
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -63,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -82,14 +82,18 @@ import com.naanstop.kriyanta.integrations.RunSummary
 import com.naanstop.kriyanta.ui.KriyantaViewModel
 import com.naanstop.kriyanta.ui.Platform
 import com.naanstop.kriyanta.ui.clockTime
-import com.naanstop.kriyanta.ui.components.BoardHeader
 import com.naanstop.kriyanta.ui.components.EmptyNote
 import com.naanstop.kriyanta.ui.components.LineButton
+import com.naanstop.kriyanta.ui.components.Mascot
 import com.naanstop.kriyanta.ui.components.Panel
+import com.naanstop.kriyanta.ui.components.Pose
+import com.naanstop.kriyanta.ui.components.PrimaryButton
 import com.naanstop.kriyanta.ui.components.RouteGraph
 import com.naanstop.kriyanta.ui.components.RunChip
+import com.naanstop.kriyanta.ui.components.ScreenHeader
 import com.naanstop.kriyanta.ui.components.SectionLabel
-import com.naanstop.kriyanta.ui.components.YellowButton
+import com.naanstop.kriyanta.ui.components.cornerBlobs
+import com.naanstop.kriyanta.ui.components.poseFor
 import com.naanstop.kriyanta.ui.finished
 import com.naanstop.kriyanta.ui.isSideEffect
 import com.naanstop.kriyanta.ui.parseShared
@@ -104,7 +108,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-private val WaGreen = Color(0xFF12945A)
+/** WhatsApp-like green tint for message previews; text on it stays ink. */
+private val WaTint = Color(0xFFE2F5EA)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,16 +132,16 @@ fun RunScreen(vm: KriyantaViewModel, runId: String, padding: PaddingValues, onRu
     val draft = drafts.lastOrNull()
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 12.dp, bottom = padding.calculateBottomPadding() + 32.dp),
+        Modifier.fillMaxSize().cornerBlobs().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        BoardHeader(
-            "चलाएँ", runTitle(r),
-            Modifier.padding(horizontal = 4.dp),
-            sub = listOfNotNull(wf?.name, wf?.let { "v${it.version}" }, if (r.trigger.source == "whatsapp_notification") "from WhatsApp" else null).joinToString(" · "),
+        // The robot is the live status display: it changes pose as the run moves.
+        ScreenHeader(
+            runTitle(r), pose = poseFor(r.state),
+            sub = listOfNotNull(wf?.name, if (r.trigger.source == "whatsapp_notification") "from WhatsApp" else null).joinToString(" · ").ifEmpty { null },
         )
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             RunChip(r.state)
             Spacer(Modifier.weight(1f))
             if (r.state.finished && wf != null) {
@@ -150,16 +155,15 @@ fun RunScreen(vm: KriyantaViewModel, runId: String, padding: PaddingValues, onRu
             ActionBanner(Icons.Outlined.Lock, "Waiting for your approval", summary?.headline() ?: "Review before it leaves the phone", "Review") { sheetDismissed = false }
         }
         if (asking && sheetDismissed) {
-            ActionBanner(Icons.Outlined.HelpOutline, "Kriyanta needs one answer", r.clarification?.question ?: "", "Answer") { sheetDismissed = false }
+            ActionBanner(Icons.Rounded.QuestionMark, "Kriyanta needs one answer", r.clarification?.question ?: "", "Answer") { sheetDismissed = false }
         }
         if (r.state == RunState.COMPLETED && r.steps.values.any { it.state == StepState.DEDUPLICATED } && r.steps.values.none { it.state == StepState.SUCCEEDED && wf?.steps?.firstOrNull { s -> s.id == it.stepId }?.action?.let { a -> isSideEffect(a) } == true }) {
             ActionBanner(Icons.Outlined.Repeat, "Already done, nothing written twice", "This order was handled before. No new row, bill or message.", null) {}
         }
 
         if (wf != null) {
-            Surface(shape = RoundedCornerShape(18.dp), color = K.Navy900, border = androidx.compose.foundation.BorderStroke(1.dp, K.Navy750)) {
-                Box(Modifier.padding(start = 14.dp, end = 10.dp, top = 14.dp, bottom = 14.dp)) { RouteGraph(wf, run = r) }
-            }
+            SectionLabel("Steps")
+            RouteGraph(wf, run = r)
         }
 
         val values = valuesFound(r, wf)
@@ -175,14 +179,13 @@ fun RunScreen(vm: KriyantaViewModel, runId: String, padding: PaddingValues, onRu
         }, onShare = { invoice.pdfPath?.let { Platform.sharePdf(ctx, it) } })
         if (draft != null) DraftCard(draft)
 
-        SectionLabel("Log", trailing = { Text(r.id, style = MonoSmall, color = K.Navy400) })
         RunLog(r)
     }
 
     if (approvalStep != null && !sheetDismissed) {
         ModalBottomSheet(
             onDismissRequest = { sheetDismissed = true }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = K.Paper, dragHandle = { Box(Modifier.padding(top = 10.dp).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(K.Text2.copy(alpha = 0.4f))) },
+            containerColor = K.CardWhite, dragHandle = { Box(Modifier.padding(top = 10.dp).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(K.Navy600)) },
         ) {
             ApprovalSheet(summary, draft, invoice,
                 onApprove = { vm.approve(r.id, approvalStep) },
@@ -191,7 +194,7 @@ fun RunScreen(vm: KriyantaViewModel, runId: String, padding: PaddingValues, onRu
     }
     if (asking && !sheetDismissed) {
         ModalBottomSheet(
-            onDismissRequest = { sheetDismissed = true }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = K.Navy850,
+            onDismissRequest = { sheetDismissed = true }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = K.CardWhite,
         ) {
             QuestionSheet(r) { vm.answer(r.id, it) }
         }
@@ -213,18 +216,19 @@ private fun MessageBubble(payload: String, at: Long) {
     val (sender, text) = parseShared(payload)
     val image = Samples.isImagePayload(text)
     Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(WaGreen), contentAlignment = Alignment.Center) {
-            Text(initials(sender ?: "?"), style = MaterialTheme.typography.labelLarge, color = Color.White)
+        Box(Modifier.size(40.dp).clip(CircleShape).background(K.Mint), contentAlignment = Alignment.Center) {
+            Text(initials(sender ?: "?"), style = MaterialTheme.typography.labelLarge, color = K.GoText)
         }
         Spacer(Modifier.width(10.dp))
+        val bubble = RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp))
-                .background(K.Navy800).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.weight(1f).shadow(6.dp, bubble, ambientColor = K.InkC.copy(alpha = 0.05f), spotColor = K.InkC.copy(alpha = 0.10f))
+                .clip(bubble).background(K.CardWhite).padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Text(sender ?: if (image) "Shared photo" else "Shared message", style = MaterialTheme.typography.labelLarge, color = K.GoHi)
+            Text(sender ?: if (image) "Shared photo" else "Shared message", style = MaterialTheme.typography.labelLarge, color = K.GoText)
             Spacer(Modifier.height(2.dp))
-            Text(if (image) "Receipt photo · read on this phone with ML Kit" else text, style = MaterialTheme.typography.bodyLarge, color = K.OnNavy)
-            Text(clockTime(at).take(5), style = MaterialTheme.typography.bodySmall, color = K.Navy400, modifier = Modifier.align(Alignment.End))
+            Text(if (image) "Receipt photo, read on this phone" else text, style = MaterialTheme.typography.bodyLarge, color = K.InkC)
+            Text(clockTime(at).take(5), style = MaterialTheme.typography.bodySmall, color = K.Ink2, modifier = Modifier.align(Alignment.End))
         }
     }
 }
@@ -234,17 +238,17 @@ private fun initials(name: String) = name.split(' ').filter { it.firstOrNull()?.
 @Composable
 private fun ActionBanner(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, action: String?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF2B2610)).border(1.dp, K.YellowLo, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(K.Butter)
+            .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = K.Yellow)
+        Icon(icon, null, tint = K.WaitText)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = K.OnNavy)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = K.Navy200, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = K.InkC)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = K.InkC, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (action != null) YellowButton(action, onClick)
+        if (action != null) { Spacer(Modifier.width(8.dp)); PrimaryButton(action, onClick) }
     }
 }
 
@@ -278,12 +282,12 @@ private fun ValuesGrid(values: List<Pair<String, String?>>, missing: List<String
             values.forEach { (k, v) ->
                 AnimatedVisibility(true, enter = fadeIn()) {
                     Column(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(if (v == null) Color(0xFF3A1714) else K.Navy800).padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.clip(RoundedCornerShape(14.dp)).background(if (v == null) K.Rose else K.Navy800).padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
-                        Text(k, style = MaterialTheme.typography.labelSmall, color = K.Navy300)
+                        Text(k.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = if (v == null) K.StopText else K.Ink2)
                         Text(
-                            v?.let { if (k.contains("price") || k == "total") rupee(it) else it } ?: "missing",
-                            style = MaterialTheme.typography.titleMedium, color = if (v == null) K.StopHi else K.OnNavy,
+                            v?.let { if (k.contains("price") || k == "total") rupee(it) else it } ?: "Missing",
+                            style = MaterialTheme.typography.titleMedium, color = if (v == null) K.StopText else K.InkC,
                         )
                     }
                 }
@@ -292,8 +296,8 @@ private fun ValuesGrid(values: List<Pair<String, String?>>, missing: List<String
         if (missing.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.WarningAmber, null, tint = K.Yellow, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-                Text("Not in the message: ${missing.joinToString(", ")}. Kriyanta asks instead of guessing.", style = MaterialTheme.typography.bodySmall, color = K.Navy200)
+                Icon(Icons.Outlined.WarningAmber, null, tint = K.WaitText, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                Text("Not in the message: ${missing.joinToString(", ")}. Kriyanta asks instead of guessing.", style = MaterialTheme.typography.bodySmall, color = K.Ink2)
             }
         }
     }
@@ -311,15 +315,15 @@ private fun invoiceOf(r: Run, wf: Workflow?, all: List<Invoice>): Invoice? {
 private fun InvoiceCard(inv: Invoice, onOpen: () -> Unit, onShare: () -> Unit) {
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF9E2A45)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Description, null, tint = Color.White)
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(K.Rose), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Description, null, tint = K.StopText)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(inv.invoiceNo, style = MaterialTheme.typography.titleMedium, color = K.OnNavy)
-                Text("${inv.customer} · ${inv.items.joinToString { "${inv.qtyText(it.qty)} × ${it.name}" }}", style = MaterialTheme.typography.bodySmall, color = K.Navy300, maxLines = 2)
+                Text(inv.invoiceNo, style = MaterialTheme.typography.titleMedium, color = K.InkC)
+                Text("${inv.customer} · ${inv.items.joinToString { "${inv.qtyText(it.qty)} × ${it.name}" }}", style = MaterialTheme.typography.bodySmall, color = K.Ink2, maxLines = 2)
             }
-            Text(rupee(inv.total), style = MaterialTheme.typography.titleLarge, color = K.Yellow)
+            Text(rupee(inv.total), style = MaterialTheme.typography.headlineSmall, color = K.InkC)
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -335,43 +339,64 @@ private fun Invoice.qtyText(q: Double) = if (q % 1.0 == 0.0) q.toInt().toString(
 private fun DraftCard(d: Draft) {
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Textsms, null, tint = K.GoHi)
+            Icon(Icons.Outlined.Textsms, null, tint = K.GoText)
             Spacer(Modifier.width(8.dp))
             Text(
-                "${if (d.channel == "email") "Email" else "WhatsApp"} to ${d.to}", style = MaterialTheme.typography.titleSmall, color = K.OnNavy,
+                "${if (d.channel == "email") "Email" else "WhatsApp"} to ${d.to}", style = MaterialTheme.typography.titleSmall, color = K.InkC,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(if (d.sent) "Handed to WhatsApp" else "Draft", style = MaterialTheme.typography.labelMedium, color = if (d.sent) K.GoHi else K.Yellow)
+            Text(
+                if (d.sent) "Handed to WhatsApp" else "Draft", style = MaterialTheme.typography.labelMedium,
+                color = if (d.sent) K.GoText else K.WaitText,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (d.sent) K.Mint else K.Butter).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            d.text, style = MaterialTheme.typography.bodyMedium, color = K.Ink,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFDCF8C6)).padding(12.dp),
+            d.text, style = MaterialTheme.typography.bodyMedium, color = K.InkC,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(WaTint).padding(12.dp),
         )
         if (d.attachmentPath != null) {
             Spacer(Modifier.height(6.dp))
-            Text("Invoice PDF attached", style = MaterialTheme.typography.bodySmall, color = K.Navy300)
+            Text("Invoice PDF attached", style = MaterialTheme.typography.bodySmall, color = K.Ink2)
         }
     }
 }
 
+/** The engine's log, folded away: useful when something goes wrong, noise when it does not. */
 @Composable
 private fun RunLog(r: Run) {
-    Panel(color = Color(0xFF081226), padding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
-        if (r.log.isEmpty()) Text("Starting…", style = MaterialTheme.typography.bodySmall, color = K.Navy400)
-        r.log.forEach { l ->
-            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-                Text(clockTime(l.at), style = MonoSmall, color = K.Navy400, modifier = Modifier.padding(top = 2.dp))
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    when (l.level) { "error" -> Icons.Outlined.ErrorOutline; "warn" -> Icons.Outlined.WarningAmber; else -> Icons.Outlined.Info }, null,
-                    tint = when (l.level) { "error" -> K.StopHi; "warn" -> K.Yellow; else -> K.Navy400 }, modifier = Modifier.size(14.dp).padding(top = 2.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    (l.stepId?.let { "$it · " } ?: "") + l.message, style = MaterialTheme.typography.bodySmall,
-                    color = if (l.level == "error") K.StopHi else K.Navy100,
-                )
+    var open by rememberSaveable(r.id) { mutableStateOf(false) }
+    Panel(padding = PaddingValues(0.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = { open = !open }).heightIn(min = 56.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Activity log", style = MaterialTheme.typography.titleSmall, color = K.InkC, modifier = Modifier.weight(1f))
+            Text("${r.log.size}", style = MaterialTheme.typography.labelMedium, color = K.Ink2)
+            Spacer(Modifier.width(6.dp))
+            Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (open) "Hide log" else "Show log", tint = K.Ink2)
+        }
+        if (open) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+                if (r.log.isEmpty()) Text("Starting…", style = MaterialTheme.typography.bodySmall, color = K.Ink2)
+                r.log.forEach { l ->
+                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                        Text(clockTime(l.at), style = MonoSmall, color = K.Ink2, modifier = Modifier.padding(top = 2.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            when (l.level) { "error" -> Icons.Outlined.ErrorOutline; "warn" -> Icons.Outlined.WarningAmber; else -> Icons.Outlined.Info }, null,
+                            tint = when (l.level) { "error" -> K.StopText; "warn" -> K.WaitText; else -> K.Ink3 }, modifier = Modifier.size(14.dp).padding(top = 2.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            (l.stepId?.let { "$it · " } ?: "") + l.message, style = MaterialTheme.typography.bodySmall,
+                            color = if (l.level == "error") K.StopText else K.InkC,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(r.id, style = MonoSmall, color = K.Ink2)
             }
         }
     }
@@ -380,60 +405,54 @@ private fun RunLog(r: Run) {
 @Composable
 private fun ApprovalSheet(s: RunSummary?, draft: Draft?, invoice: Invoice?, onApprove: () -> Unit, onReject: () -> Unit) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp)) {
-        Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(K.Yellow).padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Lock, null, tint = K.Ink, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-            Text("Approval needed before this leaves the phone", style = MaterialTheme.typography.labelLarge, color = K.Ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(K.Butter).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Lock, null, tint = K.WaitText, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp))
+                    Text("Needs your approval", style = MaterialTheme.typography.labelMedium, color = K.WaitText)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Send confirmation to ${s?.customer ?: draft?.to ?: "the customer"}?",
+                    style = MaterialTheme.typography.headlineSmall, color = K.InkC,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Mascot(Pose.Approval, 80.dp)
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "Send confirmation to ${s?.customer ?: draft?.to ?: "the customer"}?",
-            style = MaterialTheme.typography.headlineSmall, color = K.Text,
-        )
         if (s != null) {
             Spacer(Modifier.height(4.dp))
-            Text(s.longHeadline(), style = MaterialTheme.typography.bodyMedium, color = K.Text2)
+            Text(s.longHeadline(), style = MaterialTheme.typography.bodyMedium, color = K.Ink2)
         }
         Spacer(Modifier.height(14.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFE2F5EA)).padding(14.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(WaTint).padding(14.dp)) {
             Text(
                 "${if ((draft?.channel ?: s?.channel) == "email") "Email" else "WhatsApp"} · ${draft?.to ?: s?.draftTo ?: ""}",
-                style = MaterialTheme.typography.labelLarge, color = K.Go,
+                style = MaterialTheme.typography.labelLarge, color = K.GoText,
             )
             Spacer(Modifier.height(6.dp))
-            Text(draft?.text ?: s?.draftText ?: "", style = MaterialTheme.typography.bodyLarge, color = K.Text)
+            Text(draft?.text ?: s?.draftText ?: "", style = MaterialTheme.typography.bodyLarge, color = K.InkC)
             if (invoice != null) {
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White).padding(horizontal = 10.dp, vertical = 8.dp),
+                    Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Outlined.Description, null, tint = Color(0xFF9E2A45), modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                    Text("${invoice.invoiceNo}.pdf · ${rupee(invoice.total)}", style = MaterialTheme.typography.labelLarge, color = K.Text)
+                    Icon(Icons.Outlined.Description, null, tint = K.StopText, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                    Text("${invoice.invoiceNo}.pdf · ${rupee(invoice.total)}", style = MaterialTheme.typography.labelLarge, color = K.InkC)
                 }
             }
         }
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(
-                onReject, Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFC4CCD8)),
-            ) { Text("Reject", style = MaterialTheme.typography.titleMedium, color = K.Text) }
-            Button(
-                onApprove, Modifier.weight(1.6f).heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = WaGreen, contentColor = Color.White),
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
-                Text("Approve & send", style = MaterialTheme.typography.titleMedium)
-            }
+            LineButton("Reject", onReject, Modifier.weight(1f).heightIn(min = 56.dp))
+            PrimaryButton("Approve & send", onApprove, Modifier.weight(1.6f).heightIn(min = 56.dp), icon = Icons.AutoMirrored.Outlined.Send)
         }
         Spacer(Modifier.height(10.dp))
-        Text(
-            "Android opens WhatsApp with the message and the PDF filled in. You press send there.",
-            style = MaterialTheme.typography.bodySmall, color = K.Text2,
-        )
+        Text("WhatsApp opens with the message and PDF ready. You press send there.", style = MaterialTheme.typography.bodySmall, color = K.Ink2)
     }
 }
 
@@ -444,18 +463,21 @@ private fun QuestionSheet(r: Run, onAnswer: (String) -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.HelpOutline, null, tint = K.Yellow); Spacer(Modifier.width(8.dp))
-            Text("प्रश्न · Kriyanta asks instead of guessing", style = MaterialTheme.typography.labelLarge, color = K.Yellow)
+            Box(Modifier.size(32.dp).clip(CircleShape).background(K.Peach), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.QuestionMark, null, tint = K.StopText, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text("Kriyanta asks instead of guessing", style = MaterialTheme.typography.labelLarge, color = K.Ink2)
         }
-        Spacer(Modifier.height(10.dp))
-        Text(c.question, style = MaterialTheme.typography.headlineSmall, color = K.OnNavy)
+        Spacer(Modifier.height(12.dp))
+        Text(c.question, style = MaterialTheme.typography.headlineSmall, color = K.InkC)
         Spacer(Modifier.height(16.dp))
         if (c.options.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 c.options.forEach { o ->
-                    Surface(onClick = { onAnswer(o) }, shape = RoundedCornerShape(12.dp), color = K.Navy800, border = androidx.compose.foundation.BorderStroke(1.5.dp, K.Yellow),
+                    Surface(onClick = { onAnswer(o) }, shape = RoundedCornerShape(50), color = K.CardWhite, border = androidx.compose.foundation.BorderStroke(1.5.dp, K.Royal),
                         modifier = Modifier.heightIn(min = 48.dp)) {
-                        Box(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) { Text(o, style = MaterialTheme.typography.titleMedium, color = K.Yellow) }
+                        Box(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) { Text(o, style = MaterialTheme.typography.titleMedium, color = K.Royal) }
                     }
                 }
             }
@@ -463,17 +485,17 @@ private fun QuestionSheet(r: Run, onAnswer: (String) -> Unit) {
         }
         OutlinedTextField(
             typed, { typed = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-            placeholder = { Text(if (c.field?.contains("qty") == true || c.question.contains("how many", true)) "e.g. 2" else "Your answer", color = K.Navy400) },
+            placeholder = { Text(if (c.field?.contains("qty") == true || c.question.contains("how many", true)) "e.g. 2" else "Your answer", color = K.Ink2) },
             keyboardOptions = KeyboardOptions(
                 keyboardType = if (c.field?.contains("qty") == true || c.question.contains("how many", true)) KeyboardType.Number else KeyboardType.Text,
                 imeAction = ImeAction.Send,
             ),
             keyboardActions = KeyboardActions(onSend = { if (typed.isNotBlank()) onAnswer(typed.trim()) }),
             shape = RoundedCornerShape(14.dp), textStyle = MaterialTheme.typography.titleLarge,
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = K.Yellow, unfocusedBorderColor = K.Navy600, cursorColor = K.Yellow, focusedTextColor = K.OnNavy, unfocusedTextColor = K.OnNavy),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = K.Royal, unfocusedBorderColor = K.Navy600, cursorColor = K.Royal, focusedTextColor = K.InkC, unfocusedTextColor = K.InkC),
         )
         Spacer(Modifier.height(14.dp))
-        YellowButton("Answer and continue", { onAnswer(typed.trim()) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Check, enabled = typed.isNotBlank(), big = true)
+        PrimaryButton("Answer and continue", { onAnswer(typed.trim()) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Check, enabled = typed.isNotBlank(), big = true)
     }
 }
 

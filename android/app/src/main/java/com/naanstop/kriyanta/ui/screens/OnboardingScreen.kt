@@ -7,10 +7,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +25,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -59,20 +58,27 @@ import com.naanstop.kriyanta.core.WorkflowTrigger
 import com.naanstop.kriyanta.core.ScenarioId
 import com.naanstop.kriyanta.sheets.GoogleSheetCard
 import com.naanstop.kriyanta.ui.Platform
+import com.naanstop.kriyanta.ui.Tone
 import com.naanstop.kriyanta.ui.components.KMark
 import com.naanstop.kriyanta.ui.components.LineButton
+import com.naanstop.kriyanta.ui.components.MarkedTitle
+import com.naanstop.kriyanta.ui.components.Mascot
+import com.naanstop.kriyanta.ui.components.Panel
+import com.naanstop.kriyanta.ui.components.Pose
+import com.naanstop.kriyanta.ui.components.PrimaryButton
 import com.naanstop.kriyanta.ui.components.RouteGraph
-import com.naanstop.kriyanta.ui.components.YellowButton
-import com.naanstop.kriyanta.ui.theme.DevKicker
+import com.naanstop.kriyanta.ui.components.ScreenHeader
+import com.naanstop.kriyanta.ui.components.SignalChip
+import com.naanstop.kriyanta.ui.components.cornerBlobs
 import com.naanstop.kriyanta.ui.theme.K
 import kotlinx.coroutines.launch
 
-private data class Intro(val hi: String, val title: String, val body: String)
+private data class Intro(val pose: Pose, val title: String, val body: String)
 
 private val INTROS = listOf(
-    Intro("एक बार सिखाओ", "Do it once.", "Handle one WhatsApp order while Kriyanta watches, or just say what you do. That is the whole setup."),
-    Intro("समझ", "It learns what changes.", "Customer, item and quantity come from each new message. Prices come from your catalogue. Totals are calculated. Bills get the next number."),
-    Intro("भरोसा", "It asks before anything leaves.", "Every new order becomes a sheet row and a PDF bill by itself. The WhatsApp reply waits for your one tap."),
+    Intro(Pose.Hero, "Do the task once.", "Handle one order while Kriyanta watches, or just say it."),
+    Intro(Pose.Thinking, "It learns what changes.", "Names, items and prices come from each new message."),
+    Intro(Pose.Approval, "It asks before it sends.", "The sheet and bill happen on their own. The reply waits for your tap."),
 )
 
 private val demoRoute by lazy {
@@ -100,36 +106,37 @@ fun OnboardingScreen(onDone: () -> Unit) {
 private fun IntroPager(onNext: () -> Unit) {
     val pager = rememberPagerState { INTROS.size }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().cornerBlobs(tall = true).safeDrawingPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            KMark(34.dp)
+            KMark(36.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Kriyanta", style = MaterialTheme.typography.titleLarge, color = K.OnNavy)
+            Text("Kriyanta", style = MaterialTheme.typography.titleLarge, color = K.InkC)
             Spacer(Modifier.weight(1f))
-            TextButton(onNext) { Text("Skip", color = K.Navy300) }
+            TextButton(onNext, modifier = Modifier.heightIn(min = 48.dp)) { Text("Skip", style = MaterialTheme.typography.labelLarge, color = K.InkC) }
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
             val it = INTROS[i]
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 20.dp)) {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(K.Navy900).border(1.dp, K.Navy750, RoundedCornerShape(20.dp)).padding(14.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
+                Mascot(it.pose, 160.dp, Modifier.align(Alignment.End))
+                Spacer(Modifier.height(12.dp))
+                MarkedTitle(it.title, style = MaterialTheme.typography.displaySmall)
+                Spacer(Modifier.height(16.dp))
+                Text(it.body, style = MaterialTheme.typography.bodyLarge, color = K.Ink2)
+                Spacer(Modifier.height(24.dp))
+                Panel(Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
                     RouteGraph(demoRoute, reveal = when (i) { 0 -> 2; 1 -> 3; else -> null }, focus = if (i == 2) setOf("send") else null)
                 }
-                Spacer(Modifier.height(28.dp))
-                Text(it.hi, style = DevKicker.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = K.Yellow)
-                Spacer(Modifier.height(6.dp))
-                Text(it.title, style = MaterialTheme.typography.displaySmall, color = K.OnNavy)
                 Spacer(Modifier.height(12.dp))
-                Text(it.body, style = MaterialTheme.typography.bodyLarge, color = K.Navy200)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             repeat(INTROS.size) { i ->
                 val w by animateDpAsState(if (pager.currentPage == i) 28.dp else 8.dp, label = "dot")
-                val c by animateColorAsState(if (pager.currentPage == i) K.Yellow else K.Navy600, label = "dotc")
+                val c by animateColorAsState(if (pager.currentPage == i) K.Royal else K.Navy600, label = "dotc")
                 Box(Modifier.padding(end = 6.dp).size(w, 8.dp).clip(CircleShape).background(c))
             }
             Spacer(Modifier.weight(1f))
-            YellowButton(
+            PrimaryButton(
                 if (pager.currentPage == INTROS.lastIndex) "Set up" else "Next",
                 { if (pager.currentPage == INTROS.lastIndex) onNext() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
                 icon = Icons.AutoMirrored.Rounded.ArrowForward,
@@ -152,53 +159,48 @@ private fun PermissionSteps(onDone: () -> Unit) {
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { mic = it }
 
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).cornerBlobs().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("अनुमति", style = DevKicker, color = K.Yellow)
-        Text("Three switches, then you're ready", style = MaterialTheme.typography.headlineMedium, color = K.OnNavy)
-        Text("Each one says why. You can change them later in Settings.", style = MaterialTheme.typography.bodyMedium, color = K.Navy300)
+        ScreenHeader("Three switches and you're set.", sub = "Each one says why. Change them any time in Settings.", pose = Pose.Clipboard)
         Spacer(Modifier.height(4.dp))
         PermStep(1, Icons.Outlined.Notifications, "Notifications",
-            "So “Ready: ₹1,497 · INV-0002” can pop up with Approve & send, even when Kriyanta is closed.",
+            "Approve bills right from the notification, even when the app is closed.",
             notify, "Allow") {
             if (Build.VERSION.SDK_INT >= 33) notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else Platform.openAppNotificationSettings(ctx)
         }
         PermStep(2, Icons.Outlined.Chat, "WhatsApp order watcher",
-            "Android lists this as notification access. Kriyanta reads only WhatsApp notifications, only to spot orders, and keeps nothing else. Find “Kriyanta order watcher” and switch it on.",
+            "Reads only WhatsApp notifications, only to spot orders. Switch on “Kriyanta order watcher”.",
             listen, "Open settings") { Platform.openListenerSettings(ctx) }
         PermStep(3, Icons.Outlined.Mic, "Microphone",
-            "For “Bas bolo”: say the task instead of showing it. Used only while you teach.",
+            "To teach by voice. Used only while you teach.",
             mic, "Allow") { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-            Icon(Icons.Outlined.TableChart, null, tint = K.Navy300, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-            Text("Optional: copy every row to a Google Sheet", style = MaterialTheme.typography.titleSmall, color = K.Navy200)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            Icon(Icons.Outlined.TableChart, null, tint = K.Ink2, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Text("Optional: copy rows to a Google Sheet", style = MaterialTheme.typography.titleSmall, color = K.Ink2)
         }
         GoogleSheetCard(Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        YellowButton(if (notify && listen && mic) "Start using Kriyanta" else "Continue", onDone, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Rounded.ArrowForward, big = true)
+        PrimaryButton(if (notify && listen && mic) "Start using Kriyanta" else "Continue", onDone, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Rounded.ArrowForward, big = true)
     }
 }
 
 @Composable
 private fun PermStep(n: Int, icon: ImageVector, title: String, why: String, done: Boolean, action: String, onAsk: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (done) K.Navy900 else K.Navy850)
-            .border(1.dp, if (done) K.Go else K.Navy700, RoundedCornerShape(18.dp)).padding(16.dp),
-    ) {
+    Panel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(if (done) K.Go else K.Yellow), contentAlignment = Alignment.Center) {
-                if (done) Icon(Icons.Rounded.Check, null, tint = K.OnNavy, modifier = Modifier.size(18.dp))
-                else Text("$n", style = MaterialTheme.typography.labelLarge, color = K.Ink)
+            Box(Modifier.size(36.dp).clip(CircleShape).background(if (done) K.Mint else K.Lilac), contentAlignment = Alignment.Center) {
+                if (done) Icon(Icons.Rounded.Check, null, tint = K.GoText, modifier = Modifier.size(20.dp))
+                else Text("$n", style = MaterialTheme.typography.labelLarge, color = K.Royal)
             }
             Spacer(Modifier.width(12.dp))
-            Icon(icon, null, tint = K.Navy200, modifier = Modifier.size(20.dp))
+            Icon(icon, null, tint = K.InkC, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, color = K.OnNavy, modifier = Modifier.weight(1f))
-            if (done) Text("On", style = MaterialTheme.typography.labelLarge, color = K.GoHi)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = K.InkC, modifier = Modifier.weight(1f))
+            if (done) SignalChip("On", Tone.Go)
         }
         Spacer(Modifier.height(8.dp))
-        Text(why, style = MaterialTheme.typography.bodyMedium, color = K.Navy200)
+        Text(why, style = MaterialTheme.typography.bodyMedium, color = K.Ink2)
         if (!done) {
             Spacer(Modifier.height(12.dp))
             LineButton(action, onAsk, Modifier.heightIn(min = 48.dp))

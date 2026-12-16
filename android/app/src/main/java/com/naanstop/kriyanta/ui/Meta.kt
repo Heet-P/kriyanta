@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.naanstop.kriyanta.core.RunState
 import com.naanstop.kriyanta.core.ScenarioId
+import com.naanstop.kriyanta.core.Step
 import com.naanstop.kriyanta.core.StepState
 import com.naanstop.kriyanta.core.VariableKind
 import com.naanstop.kriyanta.core.Workflow
@@ -32,7 +33,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Devanagari line for each action, set above the English title like a station board. */
+/** Devanagari line for each action. No longer shown in the UI chrome; kept for reference. */
 val ACTION_HI = mapOf(
     "ai.extract" to "जानकारी निकालें",
     "ocr.read" to "रसीद पढ़ें",
@@ -49,6 +50,42 @@ val ACTION_HI = mapOf(
     "message.send" to "भेजें",
     "calendar.create_event" to "कैलेंडर",
 )
+
+/** What each action does, in words a shopkeeper uses. The compiler's own step title stays in the step detail. */
+val ACTION_PLAIN = mapOf(
+    "ai.extract" to "Read the message",
+    "ocr.read" to "Scan the receipt photo",
+    "validate.required" to "Check nothing is missing",
+    "catalog.lookup" to "Look up the price",
+    "math.multiply" to "Work out the amount",
+    "math.add" to "Add up the total",
+    "text.classify" to "Pick a category",
+    "id.generate" to "Give it a number",
+    "sheet.find_duplicate" to "Check it is not a repeat",
+    "sheet.append_row" to "Add to the sheet",
+    "invoice.generate" to "Make the PDF bill",
+    "message.prepare" to "Write the reply",
+    "message.send" to "Send confirmation",
+    "calendar.create_event" to "Add to calendar",
+)
+
+/** Plain step title for the main views: "Read the order", "Add to Orders sheet", "Make the PDF bill". */
+fun plainTitle(step: Step, scenario: ScenarioId? = null): String {
+    val sheet = (step.inputs["sheet"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+    return when (step.action) {
+        "ai.extract" -> when (scenario) {
+            ScenarioId.ORDERS -> "Read the order"
+            ScenarioId.EXPENSES -> "Read the receipt"
+            ScenarioId.EVENTS -> "Read the sign-up"
+            null -> "Read the message"
+        }
+        "sheet.append_row" -> if (!sheet.isNullOrBlank()) "Add to $sheet sheet" else "Add to the sheet"
+        "message.send" -> if (step.title.contains("email", true)) "Send the email" else "Send confirmation"
+        "message.prepare" -> if (step.title.contains("email", true)) "Write the email" else "Write the reply"
+        "id.generate" -> if (step.title.contains("invoice", true)) "Make the bill number" else "Give it a number"
+        else -> ACTION_PLAIN[step.action] ?: step.title
+    }
+}
 
 val ACTION_ICON: Map<String, ImageVector> = mapOf(
     "ai.extract" to Icons.Outlined.AutoAwesome,
@@ -123,13 +160,14 @@ fun stepTone(s: StepState) = when (s) {
     else -> Tone.Run
 }
 
+/** Text and icon colour for a tone on the light ground. Sun and Orange are decoration only, never text. */
 fun toneColor(t: Tone): Color = when (t) {
-    Tone.Go -> K.GoHi
-    Tone.Stop -> K.StopHi
-    Tone.Wait -> K.Yellow
-    Tone.Run -> K.Navy200
-    Tone.Slate, Tone.Dedup -> K.Navy300
-    Tone.Idle, Tone.Off -> K.Navy400
+    Tone.Go -> K.GoText
+    Tone.Stop -> K.StopText
+    Tone.Wait -> K.WaitText
+    Tone.Run -> K.Royal
+    Tone.Slate, Tone.Dedup -> K.Ink2
+    Tone.Idle, Tone.Off -> K.Ink3
 }
 
 val RunState.finished get() = this in setOf(RunState.COMPLETED, RunState.FAILED, RunState.CANCELLED, RunState.PARTIALLY_COMPLETED)
