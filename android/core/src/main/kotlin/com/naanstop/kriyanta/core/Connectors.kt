@@ -91,6 +91,8 @@ internal class Connectors(
         ActionId.MESSAGE_PREPARE to ::prepareMessage,
         ActionId.MESSAGE_SEND to ::sendMessage,
         ActionId.CALENDAR_CREATE_EVENT to ::createEvent,
+        ActionId.STOCK_CHECK to ::checkStock,
+        ActionId.STOCK_DEDUCT to ::deductStock,
     )
 
     // ───────────── AI at run time ─────────────
@@ -264,6 +266,51 @@ internal class Connectors(
             return ConnectorResult.NeedsInput("product", "Which one did they mean by \"$query\"?", top)
         }
         return ConnectorResult.NeedsInput("product", "I don't have \"$query\" in the catalogue. Which item did they mean?", options)
+    }
+
+    private fun stockItem(inputs: JsonObject): CatalogItem {
+        val sku = inputs["sku"].str()
+        return world.catalog().firstOrNull { it.sku == sku } ?: throw PermanentError("No catalogue item with SKU \"$sku\"")
+    }
+
+    /** Short stock asks how many to send (the answer replaces the order quantity); no stock stops the run. */
+    private suspend fun checkStock(inputs: JsonObject, ctx: ConnectorContext): ConnectorResult {
+        val item = stockItem(inputs)
+        val want = num(inputs["quantity"], "quantity")
+        val left = item.stock
+        if (left == null) {
+            ctx.log("${item.name}: stock is not tracked, so it was not checked", "info")
+            return done("in_stock" to JsonPrimitive(true), "left" to JsonNull)
+        }
+        if (want <= 0) {
+            return ConnectorResult.Halt(mapOf("in_stock" to JsonPrimitive(false), "left" to JsonPrimitive(left)),
+                "The order quantity is ${jsNumber(want)}, so nothing was recorded, billed or sent.")
+        }
+        if (want <= left) {
+            ctx.log("${item.name}: $left in stock, ${jsNumber(want)} needed", "info")
+            return done("in_stock" to JsonPrimitive(true), "left" to JsonPrimitive(left))
+        }
+        if (left == 0) {
+            return ConnectorResult.Halt(mapOf("in_stock" to JsonPrimitive(false), "left" to JsonPrimitive(0)),
+                "${item.name} is out of stock, so nothing was recorded, billed or sent. Add stock on the Sheet tab, then run it again.")
+        }
+        return ConnectorResult.NeedsInput("quantity",
+            "Only $left ${item.name} left, but the order asks for ${jsNumber(want)}. How many should go out?", listOf("$left"))
+    }
+
+    private suspend fun deductStock(inputs: JsonObject, ctx: ConnectorContext): ConnectorResult {
+        val item = stockItem(inputs)
+        val qty = Math.round(num(inputs["quantity"], "quantity")).toInt()
+        val before = item.stock
+        val left = world.adjustStock(item.sku, -qty)
+        if (before == null || left == null) {
+            ctx.log("${item.name}: stock is not tracked", "info")
+            return done("left" to JsonNull)
+        }
+        ctx.log("${item.name}: stock $before → $left", "info")
+        if (before - qty < 0) ctx.log("${item.name}: sold $qty but only $before were left; stock set to 0", "warn")
+        else if (left == 0) ctx.log("${item.name} is now out of stock", "warn")
+        return done("left" to JsonPrimitive(left))
     }
 
     private suspend fun multiply(inputs: JsonObject, ctx: ConnectorContext): ConnectorResult =

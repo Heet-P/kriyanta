@@ -169,7 +169,13 @@ internal class Compiler(
         return finish(r.copy(reasoning = notes + r.reasoning, workflow = r.workflow.copy(version = version)), source, taughtBy)
     }
 
-    private fun finish(r: Proposal, source: String, taughtBy: String): CompileResult {
+    private fun finish(proposed: Proposal, source: String, taughtBy: String): CompileResult {
+        val guarded = withStockGuards(proposed.workflow)
+        val r = if (guarded == proposed.workflow) proposed else proposed.copy(
+            workflow = guarded,
+            reasoning = proposed.reasoning + "Added a stock check before anything is recorded, billed or sent, and took the sold " +
+                "items off the stock once the confirmation goes out.",
+        )
         val issues = validateWorkflow(r.workflow)
         if (hasErrors(issues)) {
             throw IllegalStateException("Compiled workflow failed verification: ${issues.joinToString("; ") { "${it.code} ${it.message}" }}")
@@ -377,7 +383,8 @@ fun applyClarification(wf: Workflow, c: Clarification, now: Long = System.curren
                 .replace("{{${lookup.id}.matched_name}}", productRef)
                 .replace("{{${lookup.id}.sku}}", "")
         }
-        next = removeStep(next, lookup.id, rewrite)
+        // No catalogue item any more, so no stock to check either.
+        next = removeStep(withoutStockGuards(next), lookup.id, rewrite)
         val shown = jsNumber(value)
         return next.copy(variables = replaceVar(variable.copy(
             kind = VariableKind.CONSTANT, source = "fixed value (you chose)", demonstratedValue = "₹$shown", confidence = 1.0,

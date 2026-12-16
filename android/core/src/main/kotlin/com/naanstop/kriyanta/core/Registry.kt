@@ -119,6 +119,22 @@ object Registry {
             linkedMapOf("event_ref" to "string"),
             sideEffect = true, mustApprove = false,
         ),
+        ActionId.STOCK_CHECK to ActionSpec(
+            ActionId.STOCK_CHECK, "Check stock",
+            "Check that `quantity` of catalogue item `sku` is in stock before anything is recorded, billed or sent. If fewer are " +
+                "left the run pauses and asks how many to send; if none are left the run stops. Items without a stock count pass.",
+            linkedMapOf("sku" to i("string"), "quantity" to i("number")),
+            linkedMapOf("in_stock" to "boolean", "left" to "integer"),
+            sideEffect = false, mustApprove = false,
+        ),
+        ActionId.STOCK_DEDUCT to ActionSpec(
+            ActionId.STOCK_DEDUCT, "Take off stock",
+            "Take `quantity` of `sku` off the stock once the sale has gone out. `order_ref` (the order message) tells orders apart. " +
+                "Side effect: protected by an idempotency key, never taken off twice.",
+            linkedMapOf("sku" to i("string"), "quantity" to i("number"), "order_ref" to i("string")),
+            linkedMapOf("left" to "integer"),
+            sideEffect = true, mustApprove = false,
+        ),
     )
 
     fun isActionId(id: String): Boolean = id in ACTIONS

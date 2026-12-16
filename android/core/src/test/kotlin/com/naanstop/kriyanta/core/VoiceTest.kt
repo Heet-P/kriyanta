@@ -24,8 +24,9 @@ class VoiceTest {
         assertEquals("voice", r.taughtBy)
         assertFalse(hasErrors(validateWorkflow(r.workflow)))
         assertEquals(listOf(
-            ActionId.AI_EXTRACT, ActionId.VALIDATE_REQUIRED, ActionId.CATALOG_LOOKUP, ActionId.MATH_MULTIPLY, ActionId.SHEET_APPEND_ROW,
-            ActionId.ID_GENERATE, ActionId.INVOICE_GENERATE, ActionId.MESSAGE_PREPARE, ActionId.MESSAGE_SEND,
+            ActionId.AI_EXTRACT, ActionId.VALIDATE_REQUIRED, ActionId.CATALOG_LOOKUP, ActionId.STOCK_CHECK, ActionId.MATH_MULTIPLY,
+            ActionId.SHEET_APPEND_ROW, ActionId.ID_GENERATE, ActionId.INVOICE_GENERATE, ActionId.MESSAGE_PREPARE, ActionId.MESSAGE_SEND,
+            ActionId.STOCK_DEDUCT,
         ), r.workflow.steps.map { it.action })
         assertTrue(r.workflow.steps.first { it.action == ActionId.MESSAGE_SEND }.requiresApproval)
         assertTrue(r.reasoning.contains("\"price catalogue se lo\" → catalogue lookup for the price, then total = quantity × price."))

@@ -1,6 +1,16 @@
 package com.naanstop.kriyanta.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import com.naanstop.kriyanta.core.CatalogItem
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -144,6 +154,13 @@ fun SheetScreen(vm: KriyantaViewModel, padding: PaddingValues) {
         }
         Box(Modifier.padding(horizontal = 20.dp)) { GoogleSheetCard(Modifier.fillMaxWidth()) }
 
+        SectionLabel("Stock", Modifier.padding(horizontal = 20.dp), icon = Icons.Outlined.Inventory2)
+        Text(
+            "Orders are checked against these counts before anything is confirmed, and sold items come off once the confirmation goes out.",
+            style = MaterialTheme.typography.bodySmall, color = K.Ink2, modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        StockPanel(world.catalog, Modifier.padding(horizontal = 20.dp))
+
         if (world.invoices.isNotEmpty()) {
             SectionLabel("Invoices", Modifier.padding(horizontal = 20.dp))
             Panel(Modifier.padding(horizontal = 20.dp), padding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
@@ -167,6 +184,72 @@ fun SheetScreen(vm: KriyantaViewModel, padding: PaddingValues) {
             }
         }
     }
+}
+
+/** One row per catalogue item: − / + for a sale or a return, tap the number to type a new count after restocking. */
+@Composable
+private fun StockPanel(items: List<CatalogItem>, modifier: Modifier = Modifier) {
+    var editing by remember { mutableStateOf<CatalogItem?>(null) }
+    Panel(modifier, padding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        items.forEachIndexed { i, item ->
+            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = K.Hairline)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, style = MaterialTheme.typography.titleSmall, color = K.InkC)
+                    Text(rupee(item.unitPrice), style = MaterialTheme.typography.bodySmall, color = K.Ink2)
+                }
+                val n = item.stock
+                if (n == null) {
+                    Text("Not counted", style = MaterialTheme.typography.bodySmall, color = K.Ink2, modifier = Modifier.padding(end = 8.dp))
+                } else {
+                    if (n <= 2) StockTag(if (n == 0) "Out" else "Low", if (n == 0) K.Rose else K.Butter, if (n == 0) K.StopText else K.WaitText)
+                    IconButton({ AppData.world.setStock(item.sku, n - 1) }, enabled = n > 0) {
+                        Icon(Icons.Outlined.Remove, "One fewer ${item.name}", tint = if (n > 0) K.InkC else K.Hairline)
+                    }
+                    Text(
+                        "$n", style = MaterialTheme.typography.titleMedium, color = K.InkC, textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button, onClickLabel = "Type a new count") { editing = item }
+                            .padding(vertical = 10.dp)
+                            .semantics { contentDescription = "${item.name}: $n in stock" },
+                    )
+                    IconButton({ AppData.world.setStock(item.sku, n + 1) }) {
+                        Icon(Icons.Outlined.Add, "One more ${item.name}", tint = K.InkC)
+                    }
+                }
+            }
+        }
+    }
+    editing?.let { item -> StockDialog(item, onDismiss = { editing = null }) { AppData.world.setStock(item.sku, it); editing = null } }
+}
+
+@Composable
+private fun StockTag(text: String, bg: Color, fg: Color) {
+    Text(
+        text, style = MaterialTheme.typography.labelMedium, color = fg,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun StockDialog(item: CatalogItem, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var text by remember { mutableStateOf(item.stock?.toString().orEmpty()) }
+    val count = text.trim().toIntOrNull()?.takeIf { it >= 0 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${item.name} in stock") },
+        text = {
+            OutlinedTextField(
+                text, { text = it.filter(Char::isDigit).take(6) }, singleLine = true, label = { Text("Count") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        },
+        confirmButton = { TextButton({ count?.let(onSave) }, enabled = count != null) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

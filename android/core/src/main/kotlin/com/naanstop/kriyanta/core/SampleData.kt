@@ -20,12 +20,12 @@ object SampleData {
     val ZONE: ZoneId = ZoneId.of("Asia/Kolkata")
 
     val CATALOG: List<CatalogItem> = listOf(
-        CatalogItem("TS-BLU", "Blue T-shirt", listOf("blue tee", "neeli tshirt", "neela tshirt", "blue tshirt"), 499.0),
-        CatalogItem("TS-BLK", "Black T-shirt", listOf("black tee", "kaali tshirt", "kala tshirt", "black tshirt"), 499.0),
-        CatalogItem("TS-WHT", "White T-shirt", listOf("white tee", "safed tshirt", "white tshirt"), 449.0),
-        CatalogItem("HD-001", "Hoodie", listOf("hoodies", "hoody", "sweatshirt"), 899.0),
-        CatalogItem("JK-DNM", "Denim Jacket", listOf("jacket", "jean jacket", "denim"), 1499.0),
-        CatalogItem("CP-001", "Cap", listOf("caps", "topi", "hat"), 299.0),
+        CatalogItem("TS-BLU", "Blue T-shirt", listOf("blue tee", "neeli tshirt", "neela tshirt", "blue tshirt"), 499.0, stock = 24),
+        CatalogItem("TS-BLK", "Black T-shirt", listOf("black tee", "kaali tshirt", "kala tshirt", "black tshirt"), 499.0, stock = 12),
+        CatalogItem("TS-WHT", "White T-shirt", listOf("white tee", "safed tshirt", "white tshirt"), 449.0, stock = 18),
+        CatalogItem("HD-001", "Hoodie", listOf("hoodies", "hoody", "sweatshirt"), 899.0, stock = 6),
+        CatalogItem("JK-DNM", "Denim Jacket", listOf("jacket", "jean jacket", "denim"), 1499.0, stock = 2),
+        CatalogItem("CP-001", "Cap", listOf("caps", "topi", "hat"), 299.0, stock = 30),
     )
 
     private fun t(hh: Int, mm: Int): Long = LocalDateTime.of(2026, 12, 15, hh, mm).atZone(ZONE).toInstant().toEpochMilli()

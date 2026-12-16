@@ -44,8 +44,8 @@ class ScenariosTest {
         val wf = learn(Harness(this), ScenarioId.ORDERS)
         assertEquals(emptyList<ValidationIssue>(), validateWorkflow(wf))
         assertEquals(listOf(
-            listOf("extract"), listOf("validate"), listOf("lookup_price", "gen_invoice_no"), listOf("calc_total"),
-            listOf("append_orders", "make_invoice", "prepare_message"), listOf("send_message"),
+            listOf("extract"), listOf("validate"), listOf("lookup_price"), listOf("check_stock"), listOf("gen_invoice_no", "calc_total"),
+            listOf("append_orders", "make_invoice", "prepare_message"), listOf("send_message"), listOf("deduct_stock"),
         ), topoLevels(wf))
         assertTrue(wf.steps.first { it.action == ActionId.MESSAGE_SEND }.requiresApproval)
         assertEquals(

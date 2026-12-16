@@ -13,7 +13,12 @@ class MemoryWorld : WorldPort {
     val drafts = mutableListOf<Draft>()
     val calendar = mutableListOf<CalendarEvent>()
 
-    override fun catalog() = SampleData.CATALOG
+    val stock = SampleData.CATALOG.associate { it.sku to it.stock }.toMutableMap()
+    override fun catalog() = SampleData.CATALOG.map { it.copy(stock = stock[it.sku]) }
+    override fun adjustStock(sku: String, delta: Int): Int? {
+        val now = stock[sku] ?: return null
+        return maxOf(0, now + delta).also { stock[sku] = it }
+    }
     override fun sheet(name: String) = sheets[name]
     override suspend fun appendRow(sheet: String, row: Map<String, JsonPrimitive>): Int {
         val s = sheets[sheet] ?: Sheet(sheet, row.keys.toList(), emptyList())

@@ -40,7 +40,7 @@ data class WorldState(
  */
 class FileWorld(context: Context, private val scope: CoroutineScope) : WorldPort {
     private val file = JsonFile(File(context.filesDir, "world.json"), WorldState.serializer())
-    private val _state = MutableStateFlow(file.read() ?: seed())
+    private val _state = MutableStateFlow(file.read()?.let(::withSampleStock) ?: seed())
     val state: StateFlow<WorldState> = _state.asStateFlow()
 
     override val shopName: String get() = Samples.SHOP
@@ -50,6 +50,13 @@ class FileWorld(context: Context, private val scope: CoroutineScope) : WorldPort
         sheets = Samples.sheets(),
         phones = Samples.chats.mapNotNull { c -> c.phone?.let { c.from.lowercase() to it } }.toMap(),
     )
+
+    /** Shops saved before stock existed get the demo counts once; a count the owner set is never replaced. */
+    private fun withSampleStock(w: WorldState): WorldState {
+        val sample = Samples.catalog.associate { it.sku to it.stock }
+        if (w.catalog.any { it.stock != null }) return w
+        return w.copy(catalog = w.catalog.map { it.copy(stock = sample[it.sku]) })
+    }
 
     private inline fun mutate(f: (WorldState) -> WorldState) {
         _state.update(f)
@@ -104,6 +111,23 @@ class FileWorld(context: Context, private val scope: CoroutineScope) : WorldPort
         if (key.isEmpty()) return null
         val phones = _state.value.phones
         return phones[key] ?: phones.entries.firstOrNull { (k, _) -> k.split(' ').first() == key.split(' ').first() }?.value
+    }
+
+    override fun adjustStock(sku: String, delta: Int): Int? {
+        var left: Int? = null
+        mutate { w ->
+            w.copy(catalog = w.catalog.map { item ->
+                val now = item.stock
+                if (item.sku != sku || now == null) item
+                else item.copy(stock = maxOf(0, now + delta)).also { left = it.stock }
+            })
+        }
+        return left
+    }
+
+    /** The owner set the count on the Sheet screen (restocked, or counted the shelf). */
+    fun setStock(sku: String, count: Int) = mutate { w ->
+        w.copy(catalog = w.catalog.map { if (it.sku == sku) it.copy(stock = maxOf(0, count)) else it })
     }
 
     /** Remember a sender's number (from a WhatsApp notification's Person URI, or a typed message). */

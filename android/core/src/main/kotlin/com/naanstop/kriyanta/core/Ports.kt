@@ -25,6 +25,8 @@ interface WorldPort {
     fun addCalendarEvent(event: CalendarEvent)
     /** Saved phone number for a sender name (the phone's contact book / earlier chats), if known. */
     fun phoneFor(sender: String): String?
+    /** Changes an item's stock by [delta] (never below 0) and returns the new count; null if its stock is not tracked. */
+    fun adjustStock(sku: String, delta: Int): Int?
 }
 
 /** Things only the phone can do. App: integrations package. Engine connectors call these. */

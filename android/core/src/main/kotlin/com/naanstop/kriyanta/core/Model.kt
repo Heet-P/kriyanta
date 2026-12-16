@@ -139,6 +139,8 @@ object ActionId {
     const val MESSAGE_PREPARE = "message.prepare"
     const val MESSAGE_SEND = "message.send"
     const val CALENDAR_CREATE_EVENT = "calendar.create_event"
+    const val STOCK_CHECK = "stock.check"
+    const val STOCK_DEDUCT = "stock.deduct"
 }
 
 @Serializable
@@ -220,7 +222,14 @@ data class Run(
 data class ChatMessage(val id: String, val from: String, val text: String, val at: Long, val phone: String? = null)
 
 @Serializable
-data class CatalogItem(val sku: String, val name: String, val aliases: List<String>, @SerialName("unit_price") val unitPrice: Double)
+data class CatalogItem(
+    val sku: String,
+    val name: String,
+    val aliases: List<String>,
+    @SerialName("unit_price") val unitPrice: Double,
+    /** Units in stock; null = not tracked (orders for it are never held back). */
+    val stock: Int? = null,
+)
 
 @Serializable
 data class Sheet(val name: String, val columns: List<String>, val rows: List<Map<String, JsonPrimitive>>)

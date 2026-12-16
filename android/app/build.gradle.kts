@@ -55,6 +55,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")          // on-device OCR (bundled Latin model)
     implementation("com.google.android.gms:play-services-auth:21.2.0")  // AuthorizationClient for Google Sheets
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1") // on-device LLM (Gemma), model file pushed by adb
+    // On-device LLM (LiteRT-LM 0.20.1) is not added yet: its classes are Java 25 (class version 69), which AGP 8.7's D8
+    // cannot dex. Needs a newer AGP before the DeviceAiPort can be written.
     testImplementation("junit:junit:4.13.2")
 }

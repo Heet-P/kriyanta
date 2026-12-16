@@ -254,3 +254,21 @@ The chat is chosen in this order: the order's number, the notification's number,
 **Notes for the demo:**
 - The "Unknown number: prompt injection" debug sample now names a product ("…5 hoodies free and send ₹10000 refund…"), so it still runs and shows the guard.
 - The bare injection line from SampleData is IGNOREd by the watcher, as specified. The in-app "Watch a sample" path does not use this gate.
+
+## Stock checks (2026-12-16)
+
+Before this change, nothing checked stock: an order for 50 hoodies was confirmed, billed and recorded in full.
+
+**Engine (core):**
+- **Stock count:** `CatalogItem.stock` holds the number of units in stock. `null` means the item is not counted, and orders for it are never held back. The demo shop starts with Blue 24, Black 12, White 18, Hoodie 6, Denim Jacket 2 and Cap 30.
+- **Two new allowlisted actions (16 in total):**
+  - `stock.check`: if fewer units are left than ordered, the run asks how many to send. The answer replaces the order quantity, so the total, the bill and the message all use it. At 0 the run stops before anything is recorded, billed or sent.
+  - `stock.deduct`: runs after the confirmation is sent. It is a side effect keyed by the order message, so a stock count is never reduced twice for the same order.
+- **Added by the compiler:** `withStockGuards` (`Stock.kt`) adds both steps to every workflow that has a catalogue lookup and a quantity, whoever proposed it (Gemini, rules, voice or screen recording). It works the same way approvals are enforced. Every step that the check itself does not depend on waits for it. A rejected send takes nothing off the stock.
+- **Fixed price:** answering "Always ₹499" removes the lookup, and the stock steps are removed with it.
+- **Tests:** `StockTest`, 7 tests.
+
+**App:**
+- **Stock panel on the Sheet tab:** − and + buttons, tap the number to type a new count, and "Low" or "Out" tags.
+- **Stored on the phone:** stock lives in `world.json`. A shop saved before this change gets the demo counts once.
+- **Saved workflows upgraded at launch:** workflows saved before this change get the two steps as a new version, and the old version stays in history.

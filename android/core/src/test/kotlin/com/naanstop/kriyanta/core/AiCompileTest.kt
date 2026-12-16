@@ -59,7 +59,7 @@ class AiCompileTest {
         assertEquals(jsonOf("app" to js("chats"), "type" to js("open_app")), events[0])
         assertEquals(js("read_message"), (events[1] as JsonObject)["type"])
         val actions = input["actions"] as JsonArray
-        assertEquals(14, actions.size)
+        assertEquals(16, actions.size)
         assertEquals(listOf("id", "description", "inputs", "outputs", "sideEffect", "mustApprove"), (actions[0] as JsonObject).keys.toList())
         val context = input["context"] as JsonObject
         assertEquals(js("Sharma Fashion House"), context["shopName"])
@@ -93,7 +93,7 @@ class AiCompileTest {
         assertEquals(local.constants, r.workflow.constants)
         assertEquals("clar-unit_price", r.clarifications[0].id)
         assertEquals(listOf("I read the demo."), r.reasoning.dropLast(1))
-        assertTrue(r.reasoning.last().startsWith("Verified: 9 steps in 6 levels"))
+        assertTrue(r.reasoning.last().startsWith("Verified: 11 steps in 8 levels"))
     }
 
     @Test fun `an invalid draft gets one repair round-trip with the issues`() = runTest {
@@ -234,8 +234,8 @@ class AiCompileTest {
         assertEquals("Gemini was unavailable, so the on-device compiler built this workflow instead (same checks, no network needed).", r.reasoning[0])
         assertFalse(hasErrors(r.issues))
         assertEquals(listOf(
-            ActionId.AI_EXTRACT, ActionId.VALIDATE_REQUIRED, ActionId.CATALOG_LOOKUP, ActionId.MATH_MULTIPLY, ActionId.SHEET_APPEND_ROW,
-            ActionId.MESSAGE_PREPARE, ActionId.MESSAGE_SEND,
+            ActionId.AI_EXTRACT, ActionId.VALIDATE_REQUIRED, ActionId.CATALOG_LOOKUP, ActionId.STOCK_CHECK, ActionId.MATH_MULTIPLY,
+            ActionId.SHEET_APPEND_ROW, ActionId.MESSAGE_PREPARE, ActionId.MESSAGE_SEND, ActionId.STOCK_DEDUCT,
         ), r.workflow.steps.map { it.action })
         val v = r.workflow.variables.associateBy { it.name }
         assertEquals("Priya Nair", v.getValue("customer").demonstratedValue)

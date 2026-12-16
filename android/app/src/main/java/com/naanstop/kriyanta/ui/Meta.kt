@@ -10,6 +10,8 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.RemoveShoppingCart
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Input
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
@@ -49,6 +51,8 @@ val ACTION_HI = mapOf(
     "message.prepare" to "संदेश तैयार",
     "message.send" to "भेजें",
     "calendar.create_event" to "कैलेंडर",
+    "stock.check" to "स्टॉक जाँच",
+    "stock.deduct" to "स्टॉक घटाएँ",
 )
 
 /** What each action does, in words a shopkeeper uses. The compiler's own step title stays in the step detail. */
@@ -67,6 +71,8 @@ val ACTION_PLAIN = mapOf(
     "message.prepare" to "Write the reply",
     "message.send" to "Send confirmation",
     "calendar.create_event" to "Add to calendar",
+    "stock.check" to "Check it is in stock",
+    "stock.deduct" to "Take it off the stock",
 )
 
 /** Plain step title for the main views: "Read the order", "Add to Orders sheet", "Make the PDF bill". */
@@ -102,10 +108,12 @@ val ACTION_ICON: Map<String, ImageVector> = mapOf(
     "message.prepare" to Icons.Outlined.Textsms,
     "message.send" to Icons.Outlined.Send,
     "calendar.create_event" to Icons.Outlined.EventAvailable,
+    "stock.check" to Icons.Outlined.Inventory2,
+    "stock.deduct" to Icons.Outlined.RemoveShoppingCart,
 )
 
 /** Actions that change records or leave the phone. Core's registry is the authority when it has the action. */
-val SIDE_EFFECT_ACTIONS = setOf("sheet.append_row", "invoice.generate", "message.prepare", "message.send", "calendar.create_event")
+val SIDE_EFFECT_ACTIONS = setOf("sheet.append_row", "invoice.generate", "message.prepare", "message.send", "calendar.create_event", "stock.deduct")
 
 data class KindMeta(val label: String, val hi: String, val icon: ImageVector, val hint: String)
 
