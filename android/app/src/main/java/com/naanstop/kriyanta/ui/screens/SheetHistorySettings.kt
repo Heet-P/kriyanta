@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naanstop.kriyanta.BuildConfig
 import com.naanstop.kriyanta.data.AppData
+import com.naanstop.kriyanta.integrations.BackgroundReliability
 import com.naanstop.kriyanta.integrations.CsvExport
 import com.naanstop.kriyanta.integrations.DebugTriggers
 import com.naanstop.kriyanta.integrations.OrderInbox
@@ -372,6 +373,9 @@ fun SettingsScreen(vm: KriyantaViewModel, padding: PaddingValues) {
             StatusRow(Icons.Outlined.Mic, "Microphone", "Only while you teach by voice.", Platform.micGranted(ctx), null)
         }
 
+        SectionLabel("When the app is closed")
+        BackgroundCard()
+
         SectionLabel("Google Sheet")
         GoogleSheetCard(Modifier.fillMaxWidth())
 
@@ -379,7 +383,7 @@ fun SettingsScreen(vm: KriyantaViewModel, padding: PaddingValues) {
         Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
             InfoRow(Icons.Outlined.Folder, "What is stored", "Workflows, run history, sheet rows, invoices and drafts, in this app's private storage on the phone.")
             InfoRow(Icons.Outlined.Shield, "Screen recording", "Frames are read on the phone with ML Kit and never saved. Only the text reaches the compiler.")
-            InfoRow(Icons.Outlined.Lock, "Approvals", "Anything that leaves the phone waits for your tap. WhatsApp opens with the message ready; you press send.")
+            InfoRow(Icons.Outlined.Lock, "Approvals", "Anything that leaves the phone waits for your tap. Approve and the confirmation goes out as a WhatsApp reply. The PDF is one tap after.")
             InfoRow(Icons.Outlined.CloudOff, "The cloud model", "Gemini sees the demonstration text and the shop's catalogue, never your contacts. Turn on offline mode to skip it.")
         }
 
@@ -398,6 +402,22 @@ fun SettingsScreen(vm: KriyantaViewModel, padding: PaddingValues) {
             dismissButton = { TextButton({ confirm = false }) { Text("Keep", color = K.Royal) } },
             containerColor = K.CardWhite, titleContentColor = K.InkC, textContentColor = K.Ink2,
         )
+    }
+}
+
+/** Integrations agent: what keeps the WhatsApp watcher alive while Kriyanta is closed. */
+@Composable
+private fun BackgroundCard() {
+    val ctx = LocalContext.current
+    var watcher by remember { mutableStateOf(BackgroundReliability.watcherRunning(ctx)) }
+    var battery by remember { mutableStateOf(BackgroundReliability.batteryUnrestricted(ctx)) }
+    LifecycleResumeEffect(Unit) { watcher = BackgroundReliability.watcherRunning(ctx); battery = BackgroundReliability.batteryUnrestricted(ctx); onPauseOrDispose { } }
+    Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+        StatusRow(Icons.Outlined.Notifications, "Order watcher running", "Android keeps it on even when Kriyanta is closed.", watcher) { Platform.openListenerSettings(ctx) }
+        StatusRow(Icons.Outlined.Shield, "Battery: unrestricted", "So the phone does not stop the watcher to save power.", battery) { BackgroundReliability.openBatterySettings(ctx) }
+        Text("On iQOO, Vivo or Xiaomi phones, also allow Autostart and background activity for Kriyanta.",
+            style = MaterialTheme.typography.bodySmall, color = K.Ink2, modifier = Modifier.padding(top = 4.dp))
+        TextButton({ BackgroundReliability.openAutostartSettings(ctx) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open Autostart settings", color = K.Royal) }
     }
 }
 

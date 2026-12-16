@@ -20,6 +20,7 @@ class WhatsAppListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         connected = true
+        instance = this
         Log.i(TAG, "Connected")
         // Android may have killed the process mid-run; the listener binding restarts it, so carry those runs on.
         runCatching { RunNotifier.resumeUnfinished() }.onFailure { Log.w(TAG, "Resume failed", it) }
@@ -31,13 +32,16 @@ class WhatsAppListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         connected = false
+        if (instance === this) instance = null
         Log.i(TAG, "Disconnected")
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = accepted(sbn) ?: return
         try {
-            OrderInbox.onNotification(NotificationReader.read(sbn, pkg))
+            val raw = NotificationReader.read(sbn, pkg)
+            val reply = runCatching { ReplyRoutes.capture(sbn, raw) }.getOrNull()
+            OrderInbox.onNotification(raw, reply)
         } catch (e: Exception) {
             Log.w(TAG, "Could not read notification from ${sbn.packageName}", e)
         }
@@ -50,8 +54,21 @@ class WhatsAppListenerService : NotificationListenerService() {
         else -> null
     }
 
+    override fun onDestroy() {
+        if (instance === this) { instance = null; connected = false }
+        super.onDestroy()
+    }
+
     companion object {
         private const val TAG = "KriyantaListener"
+        @Volatile private var instance: WhatsAppListenerService? = null
+
+        /** WhatsApp notifications on screen now (with what the reader made of each). Empty when not bound. */
+        fun activeWhatsApp(): List<Pair<StatusBarNotification, RawNotification>> {
+            val service = instance ?: return emptyList()
+            val active = runCatching { service.activeNotifications }.getOrNull() ?: return emptyList()
+            return active.mapNotNull { sbn -> service.accepted(sbn)?.let { pkg -> runCatching { sbn to NotificationReader.read(sbn, pkg) }.getOrNull() } }
+        }
 
         /** True while Android has the listener bound (access granted and the service running). */
         @Volatile var connected: Boolean = false

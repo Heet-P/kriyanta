@@ -6,11 +6,9 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
-import androidx.core.content.FileProvider
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -19,7 +17,10 @@ import com.naanstop.kriyanta.AppGraph
 import com.naanstop.kriyanta.core.Draft
 import com.naanstop.kriyanta.core.Invoice
 import com.naanstop.kriyanta.core.PlatformEffects
+import com.naanstop.kriyanta.data.FileWorld
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -55,7 +56,9 @@ class AndroidEffects(context: Context) : PlatformEffects {
     override suspend fun renderInvoicePdf(invoice: Invoice): String = withContext(Dispatchers.IO) {
         val name = invoice.invoiceNo.replace(Regex("[^A-Za-z0-9_-]+"), "_").ifEmpty { "invoice-${invoice.createdAt}" }
         val file = File(File(app.filesDir, "invoices"), "$name.pdf")
-        InvoicePdf.render(app, invoice, file)
+        // Exact saved number only (no first-name guess): a wrong number on a customer's invoice is worse than none.
+        val phone = (AppGraph.world as? FileWorld)?.state?.value?.phones?.get(invoice.customer.trim().lowercase())
+        InvoicePdf.render(app, invoice, file, phone)
         file.absolutePath
     }
 
@@ -75,33 +78,55 @@ class AndroidEffects(context: Context) : PlatformEffects {
     // ───────────── Delivery ─────────────
 
     override suspend fun deliver(draft: Draft): Boolean = withContext(Dispatchers.Main) {
-        val attachment = draft.attachmentPath?.let { shareableUri(it) }
+        val attachment = draft.attachmentPath?.let { WhatsAppShare.shareableUri(app, it) }
+        // Approved right after a process restart (e.g. from the notification while Kriyanta was closed): give Android a
+        // moment to re-bind the watcher, so the Reply action can be captured again from WhatsApp's notification.
+        if (draft.channel != "email" && draft.runId != null && !WhatsAppListenerService.connected && WhatsAppListenerService.isEnabled(app)) {
+            WhatsAppListenerService.rebind(app)
+            withTimeoutOrNull(3_000) { while (!WhatsAppListenerService.connected) delay(100) }
+        }
         if (draft.channel == "email") deliverEmail(draft, attachment) else deliverWhatsApp(draft, attachment)
     }
 
+    /**
+     * 1. The order's WhatsApp notification left a Reply action → send the confirmation as a WhatsApp reply (no app
+     *    opens). The PDF is offered as "Share PDF" on the Sent notification.
+     * 2. Otherwise open WhatsApp in the customer's chat with text + PDF (the shopkeeper presses send), or, when
+     *    Kriyanta is in the background (Android blocks opening apps from there), put that on a notification tap.
+     */
     private fun deliverWhatsApp(draft: Draft, attachment: Uri?): Boolean {
-        val phone = Phones.normalize(draft.to)
-            ?: draft.to.takeIf { it.isNotBlank() }?.let { name -> runCatching { Phones.normalize(AppGraph.world.phoneFor(name)) }.getOrNull() }
-        fun send(withJid: Boolean) = Intent(Intent.ACTION_SEND).apply {
-            if (attachment != null) {
-                type = "application/pdf"
-                putExtra(Intent.EXTRA_STREAM, attachment)
-                clipData = ClipData.newRawUri("invoice", attachment)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } else {
-                type = "text/plain"
-            }
-            putExtra(Intent.EXTRA_TEXT, draft.text)
-            // WhatsApp's own extra: open this contact's chat instead of the contact picker.
-            if (withJid && phone != null) putExtra("jid", "$phone@s.whatsapp.net")
+        val runId = draft.runId
+        val s = runId?.let { summaryOf(it) }
+        val text = s?.let { ConfirmationText.build(draft.text, it, shopName()) } ?: ConfirmationText.tidy(draft.text)
+        val target = WhatsAppShare.targetJid(draft.to, runId, s?.customer)
+        val replyJid = ReplyRoutes.conversationJid(runId) ?: Phones.jid(ReplyRoutes.senderPhone(runId))
+        val plan = Delivery.plan(ReplyRoutes.has(runId), replyJid, draft.to, target)
+        Log.i(TAG, "Deliver ${runId ?: draft.id}: ${plan.via}${if (target == null) " (no chat id known)" else ""}")
+
+        if (plan.via == Delivery.Via.WHATSAPP_REPLY && runId != null && ReplyRoutes.send(app, runId, text)) {
+            Deliveries.record(runId, Deliveries.Entry(Deliveries.Kind.REPLY, plan.jid ?: target, draft.attachmentPath, text))
+            return true
         }
-        for (pkg in listOf(WHATSAPP, WHATSAPP_BUSINESS)) {
-            if (!installed(pkg)) continue
-            if (start(send(withJid = true).setPackage(pkg))) return true
+        val open = WhatsAppShare.intent(app, target, text, attachment, "Send to ${s?.customer ?: draft.to.ifBlank { "customer" }} with…")
+        val kind = if (target != null) Deliveries.Kind.CHAT else Deliveries.Kind.PICKER
+        if (resumed?.get()?.takeUnless { it.isFinishing } != null) {
+            if (!start(open)) return false
+            runId?.let { Deliveries.record(it, Deliveries.Entry(kind, target, draft.attachmentPath, text)) }
+            return true
         }
-        Log.i(TAG, "WhatsApp not installed; using the share sheet")
-        return start(chooser(send(withJid = false), "Send to ${draft.to.ifBlank { "customer" }} with…", attachment))
+        // Approved from a notification and no reply was possible: one tap on the Sent notification opens the chat.
+        runId ?: return start(open)
+        Deliveries.record(runId, Deliveries.Entry(kind, target, draft.attachmentPath, text, tapToOpen = open))
+        return true
     }
+
+    private fun summaryOf(runId: String): RunSummary? = runCatching {
+        val run = AppGraph.runs.load(runId) ?: return null
+        val wf = AppGraph.workflows.versions(run.workflowId).firstOrNull { it.version == run.workflowVersion } ?: AppGraph.workflows.get(run.workflowId)
+        RunSummary.of(run, wf, AppGraph.world.drafts())
+    }.getOrNull()
+
+    private fun shopName(): String? = runCatching { AppGraph.world.shopName }.getOrNull()
 
     private fun deliverEmail(draft: Draft, attachment: Uri?): Boolean {
         val shop = runCatching { AppGraph.world.shopName }.getOrDefault("Kriyanta")
@@ -123,14 +148,6 @@ class AndroidEffects(context: Context) : PlatformEffects {
         return start(mailto)
     }
 
-    private fun chooser(target: Intent, title: String, attachment: Uri?): Intent =
-        Intent.createChooser(target, title).apply {
-            if (attachment != null) {
-                clipData = ClipData.newRawUri("invoice", attachment)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        }
-
     private fun start(intent: Intent): Boolean {
         val activity = resumed?.get()?.takeUnless { it.isFinishing }
         return try {
@@ -142,24 +159,6 @@ class AndroidEffects(context: Context) : PlatformEffects {
             Log.w(TAG, "Not allowed to open ${intent.`package` ?: intent.action}", e)
             false
         }
-    }
-
-    private fun installed(pkg: String): Boolean = try {
-        app.packageManager.getPackageInfo(pkg, 0); true
-    } catch (e: PackageManager.NameNotFoundException) {
-        false
-    }
-
-    /** content:// for a file. Files outside the FileProvider folders are copied into cache/shared first. */
-    private fun shareableUri(path: String): Uri? {
-        if (path.startsWith("content://")) return Uri.parse(path)
-        val file = File(path.removePrefix("file://"))
-        if (!file.isFile) { Log.w(TAG, "Attachment missing: $path"); return null }
-        val canonical = file.canonicalPath
-        val allowed = listOf(File(app.filesDir, "invoices"), File(app.filesDir, "exports"), File(app.cacheDir, "shared"))
-            .any { canonical.startsWith(it.canonicalPath + File.separator) }
-        val shared = if (allowed) file else File(File(app.cacheDir, "shared").apply { mkdirs() }, file.name).also { file.copyTo(it, overwrite = true) }
-        return FileProvider.getUriForFile(app, "${app.packageName}.files", shared)
     }
 
     private companion object { const val TAG = "KriyantaEffects" }

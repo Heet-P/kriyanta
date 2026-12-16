@@ -452,7 +452,7 @@ private fun ApprovalSheet(s: RunSummary?, draft: Draft?, invoice: Invoice?, onAp
             PrimaryButton("Approve & send", onApprove, Modifier.weight(1.6f).heightIn(min = 56.dp), icon = Icons.AutoMirrored.Outlined.Send)
         }
         Spacer(Modifier.height(10.dp))
-        Text("WhatsApp opens with the message and PDF ready. You press send there.", style = MaterialTheme.typography.bodySmall, color = K.Ink2)
+        Text(if (draft?.channel != "email" && com.naanstop.kriyanta.integrations.ReplyRoutes.has(draft?.runId)) "Sends as a WhatsApp reply. The PDF is one tap after." else "WhatsApp opens in the customer's chat with the message and PDF ready. You press send there.", style = MaterialTheme.typography.bodySmall, color = K.Ink2)
     }
 }
 

@@ -28,16 +28,21 @@ object OrderInbox {
     /** The last 20 messages the watcher saw and what it did with each (for a Settings "watcher log"). */
     val events: StateFlow<List<Event>> = _events.asStateFlow()
 
-    /** A notification was posted. Returns what happened to each new message in it. */
-    fun onNotification(raw: RawNotification): List<Event> =
-        WhatsAppParser.parse(raw).filter { reposts.firstTime(it) }.map { handle(it) }
+    /**
+     * A notification was posted. Returns what happened to each new message in it. [reply]: the notification's
+     * WhatsApp Reply action, kept for the run so the approved confirmation can go out as a reply.
+     */
+    fun onNotification(raw: RawNotification, reply: ReplyRoutes.Route? = null): List<Event> =
+        WhatsAppParser.parse(raw).filter { reposts.firstTime(it) }.map {
+            handle(it, reply, raw.shortcutId?.takeIf { j -> Delivery.isChatJid(j) && !raw.isGroupConversation })
+        }
 
     /** Notifications already on screen when the listener connects are history, not new messages. */
     fun markSeen(raw: RawNotification) = WhatsAppParser.parse(raw).forEach { reposts.markSeen(it) }
 
-    fun handle(msg: IncomingMessage): Event {
+    fun handle(msg: IncomingMessage, reply: ReplyRoutes.Route? = null, conversationJid: String? = null): Event {
         val event = try {
-            decide(msg)
+            decide(msg, reply, conversationJid)
         } catch (e: Exception) {
             Log.w(TAG, "Could not handle message from ${msg.sender}", e)
             Event(System.currentTimeMillis(), msg.sender, msg.text, Outcome.FAILED, detail = e.message)
@@ -47,7 +52,8 @@ object OrderInbox {
         return event
     }
 
-    private fun decide(msg: IncomingMessage): Event {
+    private fun decide(msg: IncomingMessage, reply: ReplyRoutes.Route?, conversationJid: String?): Event {
+        val origin = ReplyMatch.Origin(msg.sender, msg.phone, conversationJid)
         val now = System.currentTimeMillis()
         fun event(o: Outcome, runId: String? = null, detail: String? = null) = Event(now, msg.sender, msg.text, o, runId, detail)
         if (!graphReady()) return event(Outcome.NOT_READY, detail = "App is still starting")
@@ -62,6 +68,7 @@ object OrderInbox {
         val earlier = OrderDetection.earlierRunFor(AppGraph.runs.all(), workflow.id, msg.sender, msg.text, now)
         if (earlier != null && !OrderDetection.isFinished(earlier.state)) {
             // The same order is already waiting (e.g. for approval): show that one again, don't start a twin.
+            if (msg.group == null) ReplyRoutes.remember(earlier.id, origin, reply)
             val controller = RunNotifier.controllerFor(earlier.id)
             controller?.let { RunNotifier.watch(it, alert = true) }
             return event(Outcome.ALREADY_RUNNING, earlier.id)
@@ -73,6 +80,7 @@ object OrderInbox {
             RunTrigger(TriggerType.SHARED_MESSAGE, payload, source = "whatsapp_notification"),
             offline = settings.offline,
         )
+        if (msg.group == null) ReplyRoutes.remember(controller.runId, origin, reply)
         RunNotifier.watch(controller)
         return event(if (earlier != null) Outcome.REPEAT else Outcome.STARTED, controller.runId)
     }

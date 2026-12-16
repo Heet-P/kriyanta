@@ -181,3 +181,43 @@ Visual pass only, on the new cream/royal system. Behaviour is unchanged. Verifie
 - **History**: ScreenHeader "History" with pose History. Three stat tiles show real counts: Completed (mint), In progress (butter) and Failed (rose). Filter pills (All / Successful / In progress / Failed) filter the existing run list. Each row has a tinted scenario tile, the workflow name, a calendar line with the date and customer, a status pill and a chevron. History now uses its own private row, not Home's `RunRow`.
 - **Sheet**: "Your records" with pose Clipboard. The sheet tabs are pills, the table header is midnight, and the rows alternate cream and white. Invoices sit in one white card with rose tiles. **Settings**: "Settings" with pose Help, grouped white cards with lilac icon tiles, royal switches and radios, and On/Off pills.
 - Every screen uses 20dp side padding and `cornerBlobs()`. All Devanagari chrome is gone from these screens (DevKicker, BoardHeader `hi`, station kickers, sheet tab kickers).
+
+## 2026-12-16 13:56 · INTEGRATIONS agent: confirmation sent as a WhatsApp reply, direct-chat fallback, restyled invoice, background card
+
+Build: `./kbuild :core:test :app:testDebugUnitTest :app:assembleDebug` is green. Core has 61 tests. The app has 54 tests, 39 of them integrations (new DeliveryTest: 13). The emulator was off, so nothing was installed or checked on a device.
+
+**Why the earlier test opened the contact picker.** It was not WhatsApp ignoring `jid`. That order's draft had `to = ""`: the sender was a saved contact, and WhatsApp's notification carried no number (it now keys chats by `…@lid` ids). So no jid was sent at all.
+
+**Approve & send, from the notification alone:**
+1. When an order's WhatsApp notification starts a run, the listener captures that notification's Reply action (RemoteInput). This is `ReplyRoutes`, keyed by run id and kept in memory. Groups are never replied to.
+2. The approval heads-up then uses a **broadcast** Approve (`ApprovalReceiver.ACTION_APPROVE`), so nothing opens. The engine runs message.send → `AndroidEffects.deliver` fills the RemoteInput with the confirmation and sends it, exactly like typing in WhatsApp's Reply box.
+3. The text comes from `ConfirmationText.build`. That is the approved draft, tidied (₹1798 → ₹1,798, "2 x" → "2 ×"), with the invoice number and total added if missing.
+4. After sending, the notification reads "Sent ✓ ₹1,798 · INV-0002 to Jigar CSE" with a **Share PDF** action. Share PDF opens WhatsApp in that chat with the PDF attached, and the shopkeeper presses send.
+5. The run log gets "Delivered as a WhatsApp reply (text)…".
+
+**After a process restart** (the app was closed or killed):
+- Origin (sender, number, chat id) is saved per run.
+- At resume or at approve, `ReplyRoutes.get` re-captures the Reply action from WhatsApp's notification still on screen. `ReplyMatch` matches on chat id first, then number, then name.
+- If that notification is really gone, it falls back to opening the chat. A run approved from the background without a reply gets a "Tap to send" notification, because Android blocks opening WhatsApp from the background.
+
+**Opening the chat (fallback, and Share PDF), in this order:**
+1. ACTION_SEND to com.whatsapp with `jid` and `android.intent.extra.shortcut.ID`, both set to the chat id, plus the PDF stream (ClipData read grant) and the text. WhatsApp's own share shortcuts are keyed by exactly these ids (`…@s.whatsapp.net` or `…@lid`, seen in `dumpsys shortcut`), so this works even without a number.
+2. Text only with a number: `whatsapp://send?phone=`.
+3. No chat known: WhatsApp's picker.
+4. No WhatsApp installed: the share sheet.
+
+The chat is chosen in this order: the order's number, the notification's number, the notification's chat id, then the exact saved number.
+
+**Other changes:**
+- **Invoice PDF** in the app theme (InvoicePdf.kt):
+  - Midnight header with the Sun K tile.
+  - "Invoice" in Fraunces with the orange swoosh, and the INV number in a lilac pill in Royal.
+  - Bill-to block on cream (with the phone if saved exactly).
+  - Lilac table head, hairline rows, a Butter total band, and the happy robot plus "Made with Kriyanta" in the footer.
+  - Not rendered yet, because the emulator is off.
+- **Settings → "When the app is closed"** (SheetHistorySettings.kt, this card only): order watcher status, "Battery: unrestricted" (opens the battery-optimisation list), a line for iQOO/Vivo/Xiaomi, and "Open Autostart settings" (iQOO/Vivo/MIUI activity where it resolves, else app details).
+- RunScreen approval sheet helper line now reads "Sends as a WhatsApp reply. The PDF is one tap after." when a reply route exists.
+- **For the App agent:** the Privacy row "Approvals … WhatsApp opens with the message ready; you press send." is now out of date. I did not touch it.
+- **Debug hooks** (debug builds only; nothing reaches WhatsApp):
+  - `adb shell am start -n com.naanstop.kriyanta/.MainActivity --es kriyanta.action debug_simulate --es kriyanta.sender "Priya Nair" --es kriyanta.text "3 black tshirt bhej dijiye" --es kriyanta.phone "+919876543210"` posts a fake WhatsApp notification **with a Reply action**. The reply lands in logcat as `KriyantaDebug: Simulated WhatsApp reply to …`.
+  - `--es kriyanta.action debug_share --es kriyanta.run_id <run>` opens WhatsApp's send screen for that run's PDF and does not send.

@@ -65,6 +65,7 @@ object RunNotifier {
     fun attach(context: Context) {
         val ctx = context.applicationContext
         app = ctx
+        ReplyRoutes.init(ctx)
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
@@ -102,6 +103,7 @@ object RunNotifier {
                 OrderDetection.isFinished(run.state)
             }
             jobs.remove(runId)
+            recordDelivery(runId)
         }
     }
 
@@ -207,11 +209,20 @@ object RunNotifier {
         // Expanded: "Ready: ₹1,497 · INV-0002 for Priya Nair". Collapsed heads-up has one short line: "Ready: ₹1,497 for Priya".
         val title = if (isSend) "Ready: ${s.headline()}" else "Allow “${step?.title}”?"
         val collapsedTitle = if (isSend && s.total != null && s.firstName != null) "Ready: ${Inr.format(s.total)} for ${s.firstName}" else title
-        val short = listOfNotNull(s.invoiceNo, s.items, if (isSend) "Approve & send opens $app" else s.headline()).joinToString(" · ")
+        // With the order's WhatsApp Reply action in hand, approving sends the reply from here: no app opens.
+        val asReply = isSend && s.channel != "email" && ReplyRoutes.has(run.id)
+        val how = when {
+            !isSend -> s.headline()
+            asReply -> "Approve & send replies in WhatsApp"
+            else -> "Approve & send opens $app"
+        }
+        val short = listOfNotNull(s.invoiceNo, s.items, how).joinToString(" · ")
+        val text = if (s.channel == "email") s.draftText else s.draftText?.let { ConfirmationText.build(it, s, shopName()) }
         val big = buildString {
             s.items?.let { append(it).append('\n') }
-            s.draftText?.let { append("\n“").append(it).append("”\n") }
-            if (isSend) append("\n$app · ${s.draftTo?.takeIf { it.isNotBlank() } ?: "you pick the contact"}")
+            text?.let { append("\n“").append(it).append("”\n") }
+            if (asReply) append("\nSends as a WhatsApp reply to ${s.customer ?: "this chat"}. The PDF is one tap after.")
+            else if (isSend) append("\n$app · ${s.draftTo?.takeIf { it.isNotBlank() } ?: s.customer ?: "you pick the contact"}")
         }.trim()
         NotificationManagerCompat.from(ctx).cancel(progressId(run.id))
         notifyPrompt(ctx, run.id, "approve:$stepId", base(ctx, CHANNEL_ORDERS, run.id)
@@ -221,7 +232,8 @@ object RunNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setOnlyAlertOnce(true) // re-posted after a process restart: update quietly
-            .addAction(0, if (isSend) "Approve & send" else "Approve", approveIntent(ctx, run.id, stepId))
+            .addAction(0, if (isSend) "Approve & send" else "Approve",
+                if (asReply) receiverIntent(ctx, ApprovalReceiver.ACTION_APPROVE, run.id, stepId, mutable = false) else approveIntent(ctx, run.id, stepId))
             .addAction(0, "Review", reviewIntent(ctx, run.id))
             .addAction(0, "Reject", receiverIntent(ctx, ApprovalReceiver.ACTION_REJECT, run.id, stepId, mutable = false))
             .build())
@@ -266,7 +278,13 @@ object RunNotifier {
         val rejected = run.state != RunState.COMPLETED && run.steps.values.any { st ->
             st.state == StepState.SKIPPED && wf?.steps?.firstOrNull { it.id == st.stepId }?.action == ActionId.MESSAGE_SEND
         } && run.log.any { it.message.startsWith("Rejected") }
+        val delivery = if (sent) Deliveries.get(run.id) else null
+        val amount = listOfNotNull(s.total?.let { Inr.format(it) }, s.invoiceNo).joinToString(" · ").ifEmpty { "confirmation" }
         val (title, text) = when {
+            run.state == RunState.COMPLETED && delivery?.kind == Deliveries.Kind.REPLY ->
+                "Sent ✓ $amount to $who" to "Replied in WhatsApp. Share PDF sends the invoice to the same chat."
+            run.state == RunState.COMPLETED && delivery?.tapToOpen != null ->
+                "Tap to send: $amount to $who" to "Opens ${s.firstName ?: "the customer"}'s WhatsApp chat with the message and PDF ready."
             run.state == RunState.COMPLETED && run.allDeduplicated() ->
                 "Already done: ${s.headline()}" to "Same order as before. Nothing was added or sent twice."
             run.state == RunState.COMPLETED && sent ->
@@ -281,13 +299,45 @@ object RunNotifier {
             else -> "Couldn't finish ${wf?.name ?: "the run"}" to
                 (run.steps.values.firstNotNullOfOrNull { it.error } ?: run.log.lastOrNull { it.level == "error" }?.message ?: "Open Kriyanta to see why.")
         }
-        notify(ctx, progressId(run.id), base(ctx, CHANNEL_ACTIVITY, run.id)
+        val b = base(ctx, CHANNEL_ACTIVITY, run.id)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .build())
+        delivery?.tapToOpen?.let { b.setContentIntent(activityIntent(ctx, run.id, 5, it)) }
+        if (delivery != null && delivery.tapToOpen == null && delivery.pdfPath != null) {
+            sharePdfIntent(ctx, run.id, delivery, s)?.let { b.addAction(0, "Share PDF", it) }
+        }
+        b.addAction(0, "Open", reviewIntent(ctx, run.id))
+        notify(ctx, progressId(run.id), b.build())
     }
+
+    /** "Share PDF": WhatsApp opens straight in the customer's chat with the invoice attached. */
+    private fun sharePdfIntent(ctx: Context, runId: String, d: Deliveries.Entry, s: RunSummary): PendingIntent? {
+        val uri = d.pdfPath?.let { WhatsAppShare.shareableUri(ctx, it) } ?: return null
+        val caption = listOfNotNull(s.invoiceNo?.let { "Invoice $it" }, s.total?.let { Inr.format(it) }).joinToString(" · ").ifEmpty { null }
+        val open = WhatsAppShare.intent(ctx, d.jid, caption, uri, "Share invoice with…")
+        return activityIntent(ctx, runId, 6, open)
+    }
+
+    private fun activityIntent(ctx: Context, runId: String, slot: Int, i: Intent): PendingIntent =
+        PendingIntent.getActivity(ctx, promptId(runId) * 8 + slot, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** Adds how the confirmation went out ("Delivered as a WhatsApp reply…") to the finished run's log. */
+    private suspend fun recordDelivery(runId: String) {
+        val d = Deliveries.get(runId) ?: return
+        kotlinx.coroutines.delay(400) // let the engine's last checkpoint land first
+        runCatching {
+            val run = AppGraph.runs.load(runId) ?: return
+            val line = Deliveries.describe(d)
+            if (!OrderDetection.isFinished(run.state) || run.log.any { it.message == line }) return
+            val step = run.steps.values.firstOrNull { it.state == StepState.SUCCEEDED && it.stepId.startsWith("send") }?.stepId
+            AppGraph.runs.save(run.copy(log = run.log + com.naanstop.kriyanta.core.LogEntry(System.currentTimeMillis(), "info", step, line)))
+        }.onFailure { Log.w(TAG, "Could not log delivery for $runId", it) }
+    }
+
+    private fun shopName(): String? = runCatching { AppGraph.world.shopName }.getOrNull()
 
     private fun base(ctx: Context, channel: String, runId: String) = NotificationCompat.Builder(ctx, channel)
         .setSmallIcon(R.drawable.ic_stat_kriyanta)
