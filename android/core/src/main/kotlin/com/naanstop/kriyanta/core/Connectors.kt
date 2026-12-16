@@ -72,6 +72,7 @@ internal class Connectors(
     private val ai: AiPort?,
     private val store: RunStore,
     private val clock: () -> Long,
+    private val deviceAi: AiPort? = null,
 ) {
     private val idLock = Mutex()
 
@@ -100,7 +101,11 @@ internal class Connectors(
         val fromOcr = ctx.workflow.steps.any { it.action == ActionId.OCR_READ }
         val text = inputs["text"].str()
         val result = extractFields(text, schema, ctx.offline, if (fromOcr) "ocr_struct" else "extract")
-        ctx.log(if (result.source == "gemini") "Extracted with Gemini (${result.model ?: "flash"})" else "Extracted on the device (local parser)", "info")
+        ctx.log(when (result.source) {
+            "gemini" -> "Extracted with Gemini (${result.model ?: "flash"})"
+            "device" -> "Extracted on this phone with ${result.model ?: "the on-device model"}, no network"
+            else -> "Extracted on the device (local parser)"
+        }, "info")
         for (note in result.notes) ctx.log(note, "warn")
         val fields = LinkedHashMap(result.fields)
         val missing = fillPhoneFromContacts(text, schema, fields, result.missing) { ctx.log(it, "info") }
@@ -126,37 +131,45 @@ internal class Connectors(
 
     data class ExtractResult(val fields: Map<String, JsonElement>, val missing: List<String>, val notes: List<String>, val source: String, val model: String? = null)
 
-    /** Gemini first unless offline; its answer is type-checked and gaps filled only from what the local parser found. */
+    /** The AI layers to try in order: Gemini (unless offline), then the model on the phone. */
+    private fun aiLayers(offline: Boolean): List<Pair<AiPort, String>> =
+        listOfNotNull(ai?.takeUnless { offline }?.let { it to "gemini" }, deviceAi?.let { it to "device" })
+
+    /**
+     * Gemini first unless offline, then the on-phone model, then the local parser. An AI answer is type-checked and
+     * gaps are filled only from what the local parser found.
+     */
     suspend fun extractFields(text: String, schema: Map<String, String>, offline: Boolean, task: String = "extract"): ExtractResult {
         val local = localExtract(text, schema, world.catalog())
-        val port = ai
-        if (offline || port == null) return ExtractResult(local.fields, local.missing, local.notes, "local")
-        return try {
-            val input = jsonOf(
-                "text" to js(text),
-                "schema" to JsonObject(schema.mapValues { js(it.value) }),
-                "catalog" to jsonArrayOf(world.catalog().map { it.name }),
-            )
-            val response = withTimeout(EXTRACT_TIMEOUT_MS) { port.call(task, input, EXTRACT_TIMEOUT_MS) }
-            val result = response.result as? JsonObject ?: throw AiUnavailable("extract answered without an object")
-            val aiFields = result["fields"] as? JsonObject
-            val fields = linkedMapOf<String, JsonElement>()
-            val missing = mutableListOf<String>()
-            for ((field, type) in schema) {
-                val value = coerce(aiFields?.get(field), type) ?: coerce(local.fields[field], type)
-                fields[field] = value ?: JsonNull
-                if (value == null) missing.add(field)
+        val input = jsonOf(
+            "text" to js(text),
+            "schema" to JsonObject(schema.mapValues { js(it.value) }),
+            "catalog" to jsonArrayOf(world.catalog().map { it.name }),
+        )
+        for ((port, source) in aiLayers(offline)) {
+            try {
+                val response = withTimeout(EXTRACT_TIMEOUT_MS) { port.call(task, input, EXTRACT_TIMEOUT_MS) }
+                val result = response.result as? JsonObject ?: throw AiUnavailable("extract answered without an object")
+                val aiFields = result["fields"] as? JsonObject
+                val fields = linkedMapOf<String, JsonElement>()
+                val missing = mutableListOf<String>()
+                for ((field, type) in schema) {
+                    val value = coerce(aiFields?.get(field), type) ?: coerce(local.fields[field], type)
+                    fields[field] = value ?: JsonNull
+                    if (value == null) missing.add(field)
+                }
+                val injection = (result["injection_suspected"] as? JsonPrimitive)?.content == "true"
+                val notes = if (local.notes.isNotEmpty() || injection) listOf(INJECTION_NOTE) else emptyList()
+                return ExtractResult(fields, missing, notes, source, response.model)
+            } catch (e: TimeoutCancellationException) {
+                // next layer
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // next layer
             }
-            val injection = (result["injection_suspected"] as? JsonPrimitive)?.content == "true"
-            val notes = if (local.notes.isNotEmpty() || injection) listOf(INJECTION_NOTE) else emptyList()
-            ExtractResult(fields, missing, notes, "gemini", response.model)
-        } catch (e: TimeoutCancellationException) {
-            ExtractResult(local.fields, local.missing, local.notes, "local")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            ExtractResult(local.fields, local.missing, local.notes, "local")
         }
+        return ExtractResult(local.fields, local.missing, local.notes, "local")
     }
 
     private suspend fun aiClassify(inputs: JsonObject, ctx: ConnectorContext): ConnectorResult {
@@ -164,23 +177,23 @@ internal class Connectors(
         if (labels.isEmpty()) throw PermanentError("\"labels\" must be a non-empty list")
         val text = inputs["text"].str()
         var label: String? = null
-        val port = ai
-        if (!ctx.offline && port != null) {
+        var source = "on-device rules"
+        for ((port, layer) in aiLayers(ctx.offline)) {
             try {
                 val r = withTimeout(EXTRACT_TIMEOUT_MS) {
                     port.call("classify", jsonOf("text" to js(text), "labels" to jsonArrayOf(labels)), EXTRACT_TIMEOUT_MS)
                 }
                 val said = (r.result as? JsonObject)?.get("label").str()
                 label = labels.firstOrNull { it.equals(said, ignoreCase = true) }
+                if (label != null) { source = if (layer == "gemini") "Gemini" else "${r.model} on this phone"; break }
             } catch (e: TimeoutCancellationException) {
-                // on-device rules below
+                // next layer, then on-device rules
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // on-device rules below
+                // next layer, then on-device rules
             }
         }
-        val source = if (label != null) "Gemini" else "on-device rules"
         val chosen = label ?: localClassify(text, labels).label
         ctx.log("Classified as $chosen ($source)", "info")
         return done("label" to js(chosen))

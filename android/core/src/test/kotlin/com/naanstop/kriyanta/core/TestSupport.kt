@@ -62,9 +62,9 @@ class FakeAi(private val handler: suspend (task: String, input: JsonElement, tim
 }
 
 /** One engine over in-memory ports, on the test's virtual clock (no artificial step latency). */
-internal class Harness(scope: TestScope, val ai: AiPort? = null, val world: MemoryWorld = MemoryWorld(), val store: MemoryStore = MemoryStore()) {
+internal class Harness(scope: TestScope, val ai: AiPort? = null, val world: MemoryWorld = MemoryWorld(), val store: MemoryStore = MemoryStore(), deviceAi: AiPort? = null) {
     val effects = FakeEffects()
-    val engine = createEngine(world, effects, ai, store, scope.backgroundScope, clock = { scope.testScheduler.currentTime }, latencyMs = 0L..0L) as EngineImpl
+    val engine = createEngine(world, effects, ai, store, scope.backgroundScope, clock = { scope.testScheduler.currentTime }, latencyMs = 0L..0L, deviceAi = deviceAi) as EngineImpl
 }
 
 suspend fun RunController.waitFor(vararg states: RunState): Run = run.first { it.state in states }

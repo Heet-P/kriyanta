@@ -65,7 +65,7 @@ interface RunStore {
 data class CompileResult(
     val workflow: Workflow,
     val clarifications: List<Clarification>,
-    val source: String,            // "gemini" | "local"
+    val source: String,            // "gemini" | "device" (on-phone model + compiler) | "local"
     val reasoning: List<String>,
     val issues: List<ValidationIssue>,
     val model: String? = null,

@@ -27,6 +27,8 @@ import kotlin.math.min
 const val GEMINI_BUDGET_MS = 25_000L
 /** A repair round-trip is only attempted when at least this much of the budget is left. */
 const val REPAIR_MIN_MS = 6_000L
+/** The model on the phone gets this long to restate a spoken instruction (the first call may load the model). */
+const val DEVICE_RESTATE_MS = 20_000L
 
 internal data class Proposal(
     val workflow: Workflow,
@@ -42,6 +44,7 @@ internal class Compiler(
     private val ai: AiPort?,
     private val clock: () -> Long,
     private val latestVersion: (String) -> Int,
+    private val deviceAi: AiPort? = null,
 ) {
     private fun facts() = CompileFacts(world.shopName, world.catalog())
 
@@ -100,7 +103,36 @@ internal class Compiler(
             "actions" to actionBriefs(), "context" to worldContext(),
         )
         return compileWith(trace, "voice", offline, { propose("compile_narration", input, trace) }) {
-            compileVoiceLocal(narration, scenario, trace.id, voiceFacts(), now)
+            val restated = deviceRestate(narration, scenario)
+            if (restated == null) {
+                compileVoiceLocal(narration, scenario, trace.id, voiceFacts(), now)
+            } else {
+                val (instruction, model) = restated
+                val p = compileVoiceLocal("$narration\n$instruction", scenario, trace.id, voiceFacts(), now, said = narration)
+                p.copy(model = model, reasoning = listOf("$model, running on this phone, read that as: \"$instruction\"") + p.reasoning)
+            }
+        }
+    }
+
+    /**
+     * The model on the phone restates free-form speech as one plain instruction that the rule compiler can match.
+     * It only rewords: the compiler still decides every step, and the owner reviews the result. Null when there is no
+     * model on the phone or it fails, so the rule compiler works from the words alone.
+     */
+    private suspend fun deviceRestate(narration: String, scenario: ScenarioId): Pair<String, String>? {
+        val port = deviceAi ?: return null
+        return try {
+            val r = withTimeout(DEVICE_RESTATE_MS) {
+                port.call("restate", jsonOf("narration" to js(narration), "scenario" to js(scenario.wire())), DEVICE_RESTATE_MS)
+            }
+            val instruction = (r.result as? JsonObject)?.get("instruction").text()?.trim().orEmpty()
+            if (instruction.isEmpty()) null else instruction to r.model
+        } catch (e: TimeoutCancellationException) {
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -114,7 +146,7 @@ internal class Compiler(
         taughtBy: String,
         offline: Boolean,
         gemini: suspend () -> Proposal,
-        local: () -> Proposal,
+        local: suspend () -> Proposal,
     ): CompileResult {
         val version = latestVersion("wf-${trace.scenario.wire()}") + 1
         val notes = mutableListOf<String>()
@@ -132,7 +164,9 @@ internal class Compiler(
             }
         }
         val r = local()
-        return finish(r.copy(reasoning = notes + r.reasoning, workflow = r.workflow.copy(version = version)), "local", taughtBy)
+        // A local proposal carries a model name only when the model on the phone helped (see deviceRestate).
+        val source = if (r.model != null) "device" else "local"
+        return finish(r.copy(reasoning = notes + r.reasoning, workflow = r.workflow.copy(version = version)), source, taughtBy)
     }
 
     private fun finish(r: Proposal, source: String, taughtBy: String): CompileResult {
@@ -144,7 +178,7 @@ internal class Compiler(
         val approvals = r.workflow.steps.count { it.requiresApproval }
         val reasoning = r.reasoning + ("Verified: ${r.workflow.steps.size} steps in $levels levels, every action allowlisted, " +
             "every {{reference}} resolves, no cycles, $approvals approval checkpoint${if (approvals == 1) "" else "s"}.")
-        return CompileResult(r.workflow, r.clarifications, source, reasoning, issues, if (source == "gemini") r.model else null, taughtBy)
+        return CompileResult(r.workflow, r.clarifications, source, reasoning, issues, if (source != "local") r.model else null, taughtBy)
     }
 
     /**

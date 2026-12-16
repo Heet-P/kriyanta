@@ -10,6 +10,8 @@ import kotlin.random.Random
  * @param latestVersion the newest saved version of a workflow id (0 if none), so a re-taught workflow becomes
  *   version n+1. The app passes `{ AppGraph.workflows.get(it)?.version ?: 0 }`.
  * @param latencyMs artificial per-step delay so the live graph animates (the web uses 250..600 ms). Tests pass 0..0.
+ * @param deviceAi an AI model running on the phone itself. Used when the cloud [ai] is skipped (offline mode) or
+ *   fails, before the rule-based fallbacks. Its answers go through the same checks as Gemini's.
  */
 fun createEngine(
     world: WorldPort,
@@ -20,7 +22,8 @@ fun createEngine(
     clock: () -> Long = System::currentTimeMillis,
     latestVersion: (workflowId: String) -> Int = { 0 },
     latencyMs: LongRange = 250L..600L,
-): KriyantaEngine = EngineImpl(world, effects, ai, store, scope, clock, latestVersion, latencyMs)
+    deviceAi: AiPort? = null,
+): KriyantaEngine = EngineImpl(world, effects, ai, store, scope, clock, latestVersion, latencyMs, deviceAi)
 
 internal class EngineImpl(
     private val world: WorldPort,
@@ -31,9 +34,10 @@ internal class EngineImpl(
     private val clock: () -> Long,
     latestVersion: (String) -> Int,
     private val latencyMs: LongRange,
+    deviceAi: AiPort? = null,
 ) : KriyantaEngine {
-    internal val connectors = Connectors(world, effects, ai, store, clock)
-    private val compiler = Compiler(world, ai, clock, latestVersion)
+    internal val connectors = Connectors(world, effects, ai, store, clock, deviceAi)
+    private val compiler = Compiler(world, ai, clock, latestVersion, deviceAi)
     private val controllers = ConcurrentHashMap<String, Executor>()
 
     override val actions: Map<String, ActionSpec> = Registry.ACTIONS

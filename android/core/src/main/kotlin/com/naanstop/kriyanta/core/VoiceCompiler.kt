@@ -56,8 +56,9 @@ private val INTENT = mapOf(
     "calendar" to Regex("""calendar|invite|reminder""", IC),
 )
 
-internal fun compileVoiceLocal(text: String, scenario: ScenarioId, traceId: String, facts: VoiceFacts, now: Long): Proposal =
-    VoiceBuilder(text, scenario, traceId, facts, now).build()
+/** [said] is what the owner said, for the reasoning; [text] is what gets matched (it may add a restatement). */
+internal fun compileVoiceLocal(text: String, scenario: ScenarioId, traceId: String, facts: VoiceFacts, now: Long, said: String = text): Proposal =
+    VoiceBuilder(text, scenario, traceId, facts, now, said).build()
 
 private class VoiceBuilder(
     private val text: String,
@@ -65,6 +66,7 @@ private class VoiceBuilder(
     private val traceId: String,
     private val facts: VoiceFacts,
     private val now: Long,
+    private val said: String,
 ) {
     private val clauses = text.split(Regex("""[,.;!?\n]+|\s(?:aur|and|then|phir|fir|uske baad|after that)\s""", IC)).map { it.trim() }.filter { it.isNotEmpty() }
     private val steps = mutableListOf<Step>()
@@ -75,7 +77,7 @@ private class VoiceBuilder(
     private val guards = mutableListOf<String>()
 
     fun build(): Proposal {
-        say("You said: \"$text\"")
+        say("You said: \"$said\"")
         val trigger = when (scenario) {
             ScenarioId.EXPENSES -> expenses()
             ScenarioId.EVENTS -> events()

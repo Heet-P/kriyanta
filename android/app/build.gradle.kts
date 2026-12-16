@@ -18,8 +18,13 @@ android {
         // Debug talks to the dev server on this PC through USB (`adb reverse tcp:5173 tcp:5173`), so new server
         // tasks can be built without redeploying the public site. Release uses the deployed endpoint.
         debug { buildConfigField("String", "AI_ENDPOINT", "\"http://localhost:5173/api/ai\"") }
+        // Release runs on its own (no laptop): hosted endpoint, R8, not debuggable. Signed with this PC's debug key on
+        // purpose, so the Google Sheets OAuth client (registered with that SHA-1) keeps working on any phone.
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "AI_ENDPOINT", "\"https://kriyanta.vercel.app/api/ai\"")
         }
     }
@@ -27,9 +32,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
 }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
@@ -45,10 +50,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
     implementation("androidx.navigation:navigation-compose:2.8.4")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")          // on-device OCR (bundled Latin model)
     implementation("com.google.android.gms:play-services-auth:21.2.0")  // AuthorizationClient for Google Sheets
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1") // on-device LLM (Gemma), model file pushed by adb
     testImplementation("junit:junit:4.13.2")
 }
