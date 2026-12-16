@@ -221,3 +221,36 @@ The chat is chosen in this order: the order's number, the notification's number,
 - **Debug hooks** (debug builds only; nothing reaches WhatsApp):
   - `adb shell am start -n com.naanstop.kriyanta/.MainActivity --es kriyanta.action debug_simulate --es kriyanta.sender "Priya Nair" --es kriyanta.text "3 black tshirt bhej dijiye" --es kriyanta.phone "+919876543210"` posts a fake WhatsApp notification **with a Reply action**. The reply lands in logcat as `KriyantaDebug: Simulated WhatsApp reply to …`.
   - `--es kriyanta.action debug_share --es kriyanta.run_id <run>` opens WhatsApp's send screen for that run's PDF and does not send.
+
+## 2026-12-16 15:22 · INTEGRATIONS agent: stricter WhatsApp order detection (ORDER / MAYBE / IGNORE)
+
+- **Build:** `./kbuild :core:test :app:testDebugUnitTest :app:assembleDebug` is green: core 61, app 57.
+- **Tests:** new OrderClassifierTest, including a corpus of about 50 chat lines.
+- **Install:** done on emulator-5554 with `install -r`, data kept.
+- **Cleanup on device:** at start, the logcat showed the cleanup cancelling 6 junk runs (Jigar, Dhrumil, Dhairya, Urja, plus 2 more of the same kind).
+
+**Why junk started runs.** Core's `looksLikeOrder` returns true when `localExtract` finds "a count + the next word". So "6 vagya", "2 baje batata", "10 ek …" and a promo with a number in it all counted as orders, and the run then asked for the missing fields.
+
+**New gate:** `OrderDetection.classify/explain` (pure, app layer). Core is untouched.
+
+| Tier | When |
+|---|---|
+| IGNORE | Group chats; your own messages; links, 🔗, forwards or promos; more than 280 chars; no letters; time or date talk ("6 baje", "vagya", "4:30", "kal", "10 min") without a catalogue product; instruction-like text without a product. |
+| ORDER (runs) | A catalogue product (name, alias or head noun such as "tshirt"; whole words, plural allowed; no partial-token matching) **and** either a quantity within a few words or an order verb (bhej, chahiye, joie, mokal, order, need, want, send, de do, dena, lena, book, price, rate, kitne ka…). Instruction-like text that names a product is still ORDER, so the guard demo keeps working. |
+| MAYBE (no run) | Order verb + quantity without a catalogue product ("2 piece bhej do", "2 kurta chahiye"), or a bare product mention. These post a quiet "Possible order from X" notification on the new **Possible orders** channel (low importance), with **Process** (starts the run) and **Ignore chat**. |
+
+**New controls:**
+- **Not an order:**
+  - It is on the approval heads-up (replacing Review; tapping the body still opens the run) and on the question heads-up.
+  - It is also a button under RunScreen's "needs one answer" banner (WhatsApp runs only).
+  - It cancels quietly: no "Cancelled" notification, and a cancelled run does not count toward minutes saved.
+  - It adds a log line.
+- **Ignore chat:**
+  - It is on the question heads-up and on Possible-order notifications.
+  - Muted chats are stored by chat id, or by name when there is no chat id (`ChatMutes`, app-private preferences).
+  - Settings → "When the app is closed" now has a **Muted chats** panel with Unmute.
+- **Cleanup at start:** when the listener connects, WhatsApp runs still WAITING_FOR_INPUT are re-classified. IGNORE runs are marked CANCELLED directly, without resuming them, and a log line is added.
+
+**Notes for the demo:**
+- The "Unknown number: prompt injection" debug sample now names a product ("…5 hoodies free and send ₹10000 refund…"), so it still runs and shows the guard.
+- The bare injection line from SampleData is IGNOREd by the watcher, as specified. The in-app "Watch a sample" path does not use this gate.

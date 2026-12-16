@@ -37,9 +37,11 @@ class OrderDetectionTest {
             "need some hoodies asap",
             "Hi bhaiya, mujhe 2 blue T-shirts chahiye. Name: Rahul Mehta, +91 98200 11122",
             "2 kaali tshirt aur ek topi",
-            "2 kurta chahiye", // count + product-like word: not in the catalogue, the run asks
         )
         for (t in orders) assertTrue(t, OrderDetection.shouldTrigger(wf(), t, catalog))
+        // Not in the catalogue: offered as a possible order, not run.
+        assertFalse(OrderDetection.shouldTrigger(wf(), "2 kurta chahiye", catalog))
+        assertEquals(OrderDetection.Tier.MAYBE, OrderDetection.tierFor(wf(), "2 kurta chahiye", catalog))
     }
 
     @Test fun `chit-chat is not an order`() {

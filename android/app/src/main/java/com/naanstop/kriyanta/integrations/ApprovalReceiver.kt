@@ -21,6 +21,7 @@ class ApprovalReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == DebugTriggers.ACTION_SIMULATED_REPLY) { DebugTriggers.onSimulatedReply(context, intent); return }
+        if (intent.action == ACTION_PROCESS || intent.action == ACTION_MUTE_SENDER) { onMaybe(context.applicationContext, intent); return }
         val runId = intent.getStringExtra(RunNotifier.EXTRA_RUN_ID) ?: return
         val pending = goAsync()
         scope.launch {
@@ -35,6 +36,16 @@ class ApprovalReceiver : BroadcastReceiver() {
     }
 
     private suspend fun handle(context: Context, intent: Intent, runId: String) {
+        when (intent.action) {
+            ACTION_NOT_ORDER -> { RunNotifier.notAnOrder(context, runId); return }
+            ACTION_MUTE_RUN -> {
+                val sender = runCatching { com.naanstop.kriyanta.AppGraph.runs.load(runId) }.getOrNull()
+                    ?.let { WhatsAppParser.parsePayload(it.trigger.payload).first }
+                if (sender != null) ChatMutes.mute(sender, ReplyRoutes.conversationJid(runId))
+                RunNotifier.cancelQuietly(runId, "Not an order: you chose to ignore ${sender ?: "this chat"}", context)
+                return
+            }
+        }
         val controller = RunNotifier.controllerFor(runId)
         if (controller == null) {
             Log.w(TAG, "Run $runId is gone or finished")
@@ -66,9 +77,29 @@ class ApprovalReceiver : BroadcastReceiver() {
         }
     }
 
+    /** "Process" / "Ignore chat" on a "Possible order" notification. */
+    private fun onMaybe(context: Context, intent: Intent) {
+        val sender = intent.getStringExtra(EXTRA_SENDER) ?: return
+        val jid = intent.getStringExtra(EXTRA_JID)
+        RunNotifier.clearMaybe(context, sender)
+        if (intent.action == ACTION_MUTE_SENDER) { ChatMutes.mute(sender, jid); return }
+        val text = intent.getStringExtra(EXTRA_TEXT) ?: return
+        val msg = IncomingMessage(sender, text, intent.getLongExtra(EXTRA_AT, System.currentTimeMillis()), intent.getStringExtra(EXTRA_PHONE))
+        OrderInbox.process(msg, jid)
+    }
+
     companion object {
         private const val TAG = "KriyantaApproval"
         const val ACTION_APPROVE = "com.naanstop.kriyanta.action.APPROVE"
+        const val ACTION_NOT_ORDER = "com.naanstop.kriyanta.action.NOT_ORDER"
+        const val ACTION_MUTE_RUN = "com.naanstop.kriyanta.action.MUTE_RUN"
+        const val ACTION_PROCESS = "com.naanstop.kriyanta.action.PROCESS"
+        const val ACTION_MUTE_SENDER = "com.naanstop.kriyanta.action.MUTE_SENDER"
+        const val EXTRA_SENDER = "kriyanta.sender"
+        const val EXTRA_TEXT = "kriyanta.text"
+        const val EXTRA_AT = "kriyanta.at"
+        const val EXTRA_PHONE = "kriyanta.phone"
+        const val EXTRA_JID = "kriyanta.jid"
         const val ACTION_REJECT = "com.naanstop.kriyanta.action.REJECT"
         const val ACTION_ANSWER = "com.naanstop.kriyanta.action.ANSWER"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

@@ -75,6 +75,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naanstop.kriyanta.BuildConfig
 import com.naanstop.kriyanta.data.AppData
 import com.naanstop.kriyanta.integrations.BackgroundReliability
+import com.naanstop.kriyanta.integrations.ChatMutes
 import com.naanstop.kriyanta.integrations.CsvExport
 import com.naanstop.kriyanta.integrations.DebugTriggers
 import com.naanstop.kriyanta.integrations.OrderInbox
@@ -418,6 +419,16 @@ private fun BackgroundCard() {
         Text("On iQOO, Vivo or Xiaomi phones, also allow Autostart and background activity for Kriyanta.",
             style = MaterialTheme.typography.bodySmall, color = K.Ink2, modifier = Modifier.padding(top = 4.dp))
         TextButton({ BackgroundReliability.openAutostartSettings(ctx) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open Autostart settings", color = K.Royal) }
+    }
+    val muted by ChatMutes.muted.collectAsStateWithLifecycle()
+    Panel(padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+        InfoRow(Icons.Outlined.Notifications, "Muted chats", if (muted.isEmpty()) "None. Use “Ignore chat” on a notification to stop Kriyanta watching a chat." else "Kriyanta never starts a run for these chats.")
+        muted.forEach { m ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(m.label, style = MaterialTheme.typography.bodyLarge, color = K.InkC, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton({ ChatMutes.unmute(m.key) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Unmute", color = K.Royal) }
+            }
+        }
     }
 }
 

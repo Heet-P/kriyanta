@@ -45,6 +45,7 @@ object RunNotifier {
     const val CHANNEL_ORDERS = "orders"
     const val CHANNEL_ACTIVITY = "activity"
     const val CHANNEL_DEBUG = "debug_whatsapp"
+    const val CHANNEL_MAYBE = "possible_orders"
 
     // Trampoline / receiver contract.
     const val EXTRA_ACTION = "kriyanta.action"
@@ -66,6 +67,7 @@ object RunNotifier {
         val ctx = context.applicationContext
         app = ctx
         ReplyRoutes.init(ctx)
+        ChatMutes.init(ctx)
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
@@ -76,6 +78,11 @@ object RunNotifier {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ACTIVITY, "Kriyanta activity", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Progress and finished runs"
+                },
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_MAYBE, "Possible orders", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "WhatsApp messages that might be orders. Nothing runs until you tap Process."
                 },
             )
         }
@@ -137,6 +144,8 @@ object RunNotifier {
      * The engine's resume() returns the live controller when there is one, so calling this twice is harmless.
      */
     fun resumeUnfinished(maxAgeMs: Long = 24 * 3600_000L) {
+        // First clear runs an older, looser detector started for messages that are not orders.
+        runCatching { OrderInbox.cleanupJunk() }.onFailure { Log.w(TAG, "Cleanup failed", it) }
         val now = System.currentTimeMillis()
         val open = runCatching { AppGraph.runs.all() }.getOrDefault(emptyList())
             .filter { !OrderDetection.isFinished(it.state) && now - it.startedAt in 0..maxAgeMs }
@@ -234,8 +243,8 @@ object RunNotifier {
             .setOnlyAlertOnce(true) // re-posted after a process restart: update quietly
             .addAction(0, if (isSend) "Approve & send" else "Approve",
                 if (asReply) receiverIntent(ctx, ApprovalReceiver.ACTION_APPROVE, run.id, stepId, mutable = false) else approveIntent(ctx, run.id, stepId))
-            .addAction(0, "Review", reviewIntent(ctx, run.id))
             .addAction(0, "Reject", receiverIntent(ctx, ApprovalReceiver.ACTION_REJECT, run.id, stepId, mutable = false))
+            .addAction(0, "Not an order", receiverIntent(ctx, ApprovalReceiver.ACTION_NOT_ORDER, run.id, null, mutable = false))
             .build())
     }
 
@@ -264,12 +273,14 @@ object RunNotifier {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setOnlyAlertOnce(true) // re-posted after a process restart: update quietly
             .addAction(reply)
-            .addAction(0, "Review", reviewIntent(ctx, run.id))
+            .addAction(0, "Not an order", receiverIntent(ctx, ApprovalReceiver.ACTION_NOT_ORDER, run.id, null, mutable = false))
+            .addAction(0, "Ignore chat", receiverIntent(ctx, ApprovalReceiver.ACTION_MUTE_RUN, run.id, null, mutable = false))
             .build())
     }
 
     private fun postDone(ctx: Context, run: Run, wf: Workflow?, s: RunSummary) {
         clearPrompt(ctx, run.id)
+        if (run.id in quiet) { NotificationManagerCompat.from(ctx).cancel(progressId(run.id)); return }
         val who = s.customer ?: "the customer"
         val sent = run.steps.values.any { st ->
             st.state == StepState.SUCCEEDED && wf?.steps?.firstOrNull { it.id == st.stepId }?.action == ActionId.MESSAGE_SEND
@@ -326,16 +337,85 @@ object RunNotifier {
 
     /** Adds how the confirmation went out ("Delivered as a WhatsApp reply…") to the finished run's log. */
     private suspend fun recordDelivery(runId: String) {
+        notes.remove(runId)?.let { appendLog(runId, it, null) }
         val d = Deliveries.get(runId) ?: return
+        appendLog(runId, Deliveries.describe(d)) { run -> run.steps.values.firstOrNull { it.state == StepState.SUCCEEDED && it.stepId.startsWith("send") }?.stepId }
+    }
+
+    /** Adds a line to a finished run's log (after the engine's last checkpoint). */
+    private suspend fun appendLog(runId: String, line: String, stepOf: ((Run) -> String?)?) {
         kotlinx.coroutines.delay(400) // let the engine's last checkpoint land first
         runCatching {
             val run = AppGraph.runs.load(runId) ?: return
-            val line = Deliveries.describe(d)
             if (!OrderDetection.isFinished(run.state) || run.log.any { it.message == line }) return
-            val step = run.steps.values.firstOrNull { it.state == StepState.SUCCEEDED && it.stepId.startsWith("send") }?.stepId
-            AppGraph.runs.save(run.copy(log = run.log + com.naanstop.kriyanta.core.LogEntry(System.currentTimeMillis(), "info", step, line)))
-        }.onFailure { Log.w(TAG, "Could not log delivery for $runId", it) }
+            AppGraph.runs.save(run.copy(log = run.log + com.naanstop.kriyanta.core.LogEntry(System.currentTimeMillis(), "info", stepOf?.invoke(run), line)))
+        }.onFailure { Log.w(TAG, "Could not add to the log of $runId", it) }
     }
+
+    // ───────────── not an order / possible orders ─────────────
+
+    /** Runs ended without a "Cancelled" notification (Not an order, Ignore chat, cleanup). */
+    private val quiet: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val notes = ConcurrentHashMap<String, String>()
+
+    /**
+     * "Not an order": cancels the run and clears its notifications. A cancelled run does not count toward minutes saved.
+     * Works for a live run and for one left over from before a restart.
+     */
+    fun notAnOrder(context: Context, runId: String) = cancelQuietly(runId, "Marked as not an order by you", context)
+
+    fun cancelQuietly(runId: String, why: String, context: Context? = app) {
+        quiet.add(runId)
+        context?.let { clearPrompt(it, runId); NotificationManagerCompat.from(it).cancel(progressId(runId)) }
+        val live = runCatching { AppGraph.engine.controller(runId) }.getOrNull()
+        if (live != null) {
+            notes[runId] = why
+            watch(live)
+            live.cancel()
+            return
+        }
+        // Not running in this process: mark the saved run cancelled directly (no need to resume it just to stop it).
+        runCatching {
+            val run = AppGraph.runs.load(runId) ?: return
+            if (OrderDetection.isFinished(run.state)) return
+            val now = System.currentTimeMillis()
+            AppGraph.runs.save(run.copy(state = RunState.CANCELLED, clarification = null, finishedAt = now,
+                log = run.log + com.naanstop.kriyanta.core.LogEntry(now, "warn", null, why)))
+        }.onFailure { Log.w(TAG, "Could not cancel $runId", it) }
+    }
+
+    /** "Possible order from Dhruv": quiet, on its own channel. Process starts the run; Ignore chat mutes the sender. */
+    fun postMaybe(msg: IncomingMessage, conversationJid: String?) {
+        val ctx = app ?: return
+        val id = maybeId(msg.sender)
+        fun action(action: String, slot: Int) = PendingIntent.getBroadcast(ctx, id * 4 + slot,
+            Intent(ctx, ApprovalReceiver::class.java).apply {
+                this.action = action
+                data = Uri.parse("kriyanta-maybe://${id}/${msg.at}")
+                putExtra(ApprovalReceiver.EXTRA_SENDER, msg.sender)
+                putExtra(ApprovalReceiver.EXTRA_TEXT, msg.text)
+                putExtra(ApprovalReceiver.EXTRA_AT, msg.at)
+                putExtra(ApprovalReceiver.EXTRA_PHONE, msg.phone)
+                putExtra(ApprovalReceiver.EXTRA_JID, conversationJid)
+            }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        notify(ctx, id, NotificationCompat.Builder(ctx, CHANNEL_MAYBE)
+            .setSmallIcon(R.drawable.ic_stat_kriyanta)
+            .setColor(NAVY)
+            .setContentTitle("Possible order from ${msg.sender}")
+            .setContentText(msg.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("“${msg.text}”\nNothing runs unless you tap Process."))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(6 * 3600_000L)
+            .addAction(0, "Process", action(ApprovalReceiver.ACTION_PROCESS, 1))
+            .addAction(0, "Ignore chat", action(ApprovalReceiver.ACTION_MUTE_SENDER, 2))
+            .build())
+    }
+
+    fun clearMaybe(context: Context, sender: String) = NotificationManagerCompat.from(context).cancel(maybeId(sender))
+
+    private fun maybeId(sender: String) = ((sender.lowercase().hashCode() and 0x0FFFFFFF) or 0x40000000) and 0x7FFFFFF0
 
     private fun shopName(): String? = runCatching { AppGraph.world.shopName }.getOrNull()
 

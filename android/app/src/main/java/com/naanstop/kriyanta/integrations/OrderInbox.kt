@@ -20,7 +20,7 @@ object OrderInbox {
     private const val TAG = "KriyantaInbox"
     private val reposts = RepostFilter()
 
-    enum class Outcome { STARTED, REPEAT, ALREADY_RUNNING, NOT_AN_ORDER, AUTO_OFF, NO_WORKFLOW, NOT_READY, FAILED }
+    enum class Outcome { STARTED, REPEAT, ALREADY_RUNNING, MAYBE, NOT_AN_ORDER, MUTED, AUTO_OFF, NO_WORKFLOW, NOT_READY, FAILED }
 
     data class Event(val at: Long, val sender: String, val text: String, val outcome: Outcome, val runId: String? = null, val detail: String? = null)
 
@@ -53,7 +53,6 @@ object OrderInbox {
     }
 
     private fun decide(msg: IncomingMessage, reply: ReplyRoutes.Route?, conversationJid: String?): Event {
-        val origin = ReplyMatch.Origin(msg.sender, msg.phone, conversationJid)
         val now = System.currentTimeMillis()
         fun event(o: Outcome, runId: String? = null, detail: String? = null) = Event(now, msg.sender, msg.text, o, runId, detail)
         if (!graphReady()) return event(Outcome.NOT_READY, detail = "App is still starting")
@@ -63,15 +62,49 @@ object OrderInbox {
         val settings = AppGraph.settings.settings.value
         if (!settings.autoTrigger) return event(Outcome.AUTO_OFF)
         val workflow = autoWorkflow(settings.autoWorkflowId) ?: return event(Outcome.NO_WORKFLOW)
-        if (!OrderDetection.shouldTrigger(workflow, msg.text, AppGraph.world.catalog())) return event(Outcome.NOT_AN_ORDER)
+        if (ChatMutes.isMuted(msg.sender, conversationJid)) return event(Outcome.MUTED)
+        val tier = OrderDetection.tierFor(workflow, msg.text, AppGraph.world.catalog(), msg.sender, msg.group != null)
+        val why = if (workflow.scenario == ScenarioId.ORDERS) OrderDetection.explain(msg.text, msg.sender, msg.group != null, AppGraph.world.catalog()).reason else null
+        when (tier) {
+            OrderDetection.Tier.IGNORE -> return event(Outcome.NOT_AN_ORDER, detail = why)
+            OrderDetection.Tier.MAYBE -> {
+                // Not sure: offer it quietly ("Process" / "Ignore chat") instead of starting a run.
+                reply?.let { maybeRoutes[maybeKey(msg)] = it }
+                RunNotifier.postMaybe(msg, conversationJid)
+                return event(Outcome.MAYBE, detail = why)
+            }
+            OrderDetection.Tier.ORDER -> {}
+        }
+        return start(msg, workflow, reply, conversationJid, now).let { (o, runId) -> event(o, runId, why) }
+    }
 
+    private val maybeRoutes = java.util.concurrent.ConcurrentHashMap<String, ReplyRoutes.Route>()
+    fun maybeKey(msg: IncomingMessage) = "${msg.sender}|${msg.at}|${msg.text.hashCode()}"
+
+    /** "Process" on a "Possible order" notification: run it as an order (the shopkeeper decided). */
+    fun process(msg: IncomingMessage, conversationJid: String?): Event {
+        val now = System.currentTimeMillis()
+        val event = runCatching {
+            val workflow = autoWorkflow(AppGraph.settings.settings.value.autoWorkflowId)
+                ?: return@runCatching Event(now, msg.sender, msg.text, Outcome.NO_WORKFLOW)
+            val (o, runId) = start(msg, workflow, maybeRoutes.remove(maybeKey(msg)), conversationJid, now)
+            Event(now, msg.sender, msg.text, o, runId, "you chose Process")
+        }.getOrElse { Event(now, msg.sender, msg.text, Outcome.FAILED, detail = it.message) }
+        Log.i(TAG, "${event.outcome} ${event.runId ?: ""} ← ${msg.sender} (Process tapped)")
+        _events.update { (listOf(event) + it).take(20) }
+        return event
+    }
+
+    private fun start(msg: IncomingMessage, workflow: Workflow, reply: ReplyRoutes.Route?, conversationJid: String?, now: Long): Pair<Outcome, String?> {
+        val origin = ReplyMatch.Origin(msg.sender, msg.phone, conversationJid)
+        val settings = AppGraph.settings.settings.value
         val earlier = OrderDetection.earlierRunFor(AppGraph.runs.all(), workflow.id, msg.sender, msg.text, now)
         if (earlier != null && !OrderDetection.isFinished(earlier.state)) {
             // The same order is already waiting (e.g. for approval): show that one again, don't start a twin.
             if (msg.group == null) ReplyRoutes.remember(earlier.id, origin, reply)
             val controller = RunNotifier.controllerFor(earlier.id)
             controller?.let { RunNotifier.watch(it, alert = true) }
-            return event(Outcome.ALREADY_RUNNING, earlier.id)
+            return Outcome.ALREADY_RUNNING to earlier.id
         }
         // A repeat of a finished order reuses the first payload, so the engine's ledger deduplicates every side effect.
         val payload = earlier?.trigger?.payload ?: WhatsAppParser.formatPayload(msg.sender, msg.text, msg.at)
@@ -82,7 +115,29 @@ object OrderInbox {
         )
         if (msg.group == null) ReplyRoutes.remember(controller.runId, origin, reply)
         RunNotifier.watch(controller)
-        return event(if (earlier != null) Outcome.REPEAT else Outcome.STARTED, controller.runId)
+        return (if (earlier != null) Outcome.REPEAT else Outcome.STARTED) to controller.runId
+    }
+
+    /**
+     * Runs the old, looser detector started that are still waiting for an answer, re-checked with today's rules:
+     * if the message is not an order (a time, a link, chit-chat), the run is cancelled quietly. Called at start.
+     */
+    fun cleanupJunk(): Int {
+        if (!graphReady()) return 0
+        val catalog = runCatching { AppGraph.world.catalog() }.getOrDefault(emptyList())
+        var n = 0
+        for (run in AppGraph.runs.all()) {
+            if (run.state != com.naanstop.kriyanta.core.RunState.WAITING_FOR_INPUT || run.trigger.source != "whatsapp_notification") continue
+            val wf = AppGraph.workflows.get(run.workflowId)
+            if (wf != null && wf.scenario != ScenarioId.ORDERS) continue
+            val (sender, text) = WhatsAppParser.parsePayload(run.trigger.payload)
+            val v = OrderDetection.explain(text, sender, false, catalog)
+            if (v.tier != OrderDetection.Tier.IGNORE) continue
+            RunNotifier.cancelQuietly(run.id, "Not an order (${v.reason}); cancelled by the stricter WhatsApp filter")
+            Log.i(TAG, "Cleared ${run.id} ← ${sender ?: "?"}: ${text.take(40)} (${v.reason})")
+            n++
+        }
+        return n
     }
 
     /** The workflow chosen in Settings, else the newest message-triggered orders workflow. */

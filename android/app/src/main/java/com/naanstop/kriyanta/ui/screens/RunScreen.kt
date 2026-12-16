@@ -156,6 +156,7 @@ fun RunScreen(vm: KriyantaViewModel, runId: String, padding: PaddingValues, onRu
         }
         if (asking && sheetDismissed) {
             ActionBanner(Icons.Rounded.QuestionMark, "Kriyanta needs one answer", r.clarification?.question ?: "", "Answer") { sheetDismissed = false }
+            if (r.trigger.source == "whatsapp_notification") LineButton("Not an order", { com.naanstop.kriyanta.integrations.RunNotifier.notAnOrder(ctx, r.id) }, Modifier.fillMaxWidth(), color = K.StopText)
         }
         if (r.state == RunState.COMPLETED && r.steps.values.any { it.state == StepState.DEDUPLICATED } && r.steps.values.none { it.state == StepState.SUCCEEDED && wf?.steps?.firstOrNull { s -> s.id == it.stepId }?.action?.let { a -> isSideEffect(a) } == true }) {
             ActionBanner(Icons.Outlined.Repeat, "Already done, nothing written twice", "This order was handled before. No new row, bill or message.", null) {}
